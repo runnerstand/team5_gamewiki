@@ -1,53 +1,15 @@
 import mongoose from 'mongoose';
+import { createSnapshotSchema } from './snapshot.js';
 
 const gameSchema = new mongoose.Schema(
   {
-    title: {
-      type: String,
-      required: true,
-      trim: true,
-    },
+    ...createSnapshotSchema(),
     slug: {
       type: String,
       required: true,
       unique: true,
       lowercase: true,
       trim: true,
-      index: true,
-    },
-    summary: {
-      type: String,
-      required: true,
-      trim: true,
-      maxlength: 500,
-    },
-    content: {
-      type: String,
-      required: true,
-    },
-    coverImage: {
-      type: String,
-      default: '',
-    },
-    developer: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    publisher: {
-      type: String,
-      default: '',
-      trim: true,
-    },
-    releaseYear: {
-      type: Number,
-      required: true,
-      min: 1950,
-      max: 2100,
-    },
-    platforms: {
-      type: [String],
-      default: [],
     },
     rating: {
       type: Number,
@@ -55,15 +17,27 @@ const gameSchema = new mongoose.Schema(
       max: 10,
       default: 0,
     },
-    genre: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'Genre',
-      required: true,
-    },
     author: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
+    },
+    currentRevision: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Revision',
+      default: null,
+    },
+    version: {
+      type: Number,
+      default: 1,
+    },
+    archived: {
+      type: Boolean,
+      default: false,
+    },
+    links: {
+      type: [String],
+      default: [],
     },
   },
   { timestamps: true }

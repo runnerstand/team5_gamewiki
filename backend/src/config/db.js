@@ -14,7 +14,7 @@ export function getDbState() {
 export async function connectDB() {
   const uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/gamevault';
   try {
-    await mongoose.connect(uri, { serverSelectionTimeoutMS: 3000 });
+    await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000, family: 4 });
     console.log('MongoDB connected');
   } catch (error) {
     console.warn(`MongoDB unavailable: ${error.message}`);
