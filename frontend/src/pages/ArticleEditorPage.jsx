@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import ReactMarkdown from 'react-markdown';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import WikiMarkdown from '../components/WikiMarkdown.jsx';
 import WikiSidebar from '../components/WikiSidebar.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { apiFetch } from '../lib/api.js';
-import { renderWikiLinksToMarkdown } from '../utils/wikilinks.js';
 
 const EMPTY_FORM = {
   title: '',
@@ -64,7 +63,9 @@ function validateForm(form, isEdit) {
 
 export default function ArticleEditorPage({ games, genres, onArticlesChanged }) {
   const { slug } = useParams();
+  const [searchParams] = useSearchParams();
   const isEdit = Boolean(slug);
+  const initialTitle = isEdit ? '' : searchParams.get('title') || '';
   const navigate = useNavigate();
   const { user, authLoading } = useAuth();
 
@@ -108,6 +109,7 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
         } else {
           setForm({
             ...EMPTY_FORM,
+            title: initialTitle,
             genre: loadedGenres[0]?._id || '',
           });
         }
@@ -122,7 +124,7 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
     return () => {
       active = false;
     };
-  }, [authLoading, user, isEdit, slug]);
+  }, [authLoading, user, isEdit, slug, initialTitle]);
 
   function updateField(field) {
     return (event) => {
@@ -530,15 +532,7 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
 
                 {previewMode ? (
                   <div className="mw-preview-box mw-article-section">
-                    <ReactMarkdown
-                      components={{
-                        h2: ({ children }) => (
-                          <h2 className="mw-section-heading">{children}</h2>
-                        ),
-                      }}
-                    >
-                      {renderWikiLinksToMarkdown(form.content)}
-                    </ReactMarkdown>
+                    <WikiMarkdown content={form.content} games={games} user={user} />
                   </div>
                 ) : (
                   <textarea

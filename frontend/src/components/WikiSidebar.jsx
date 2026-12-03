@@ -1,7 +1,13 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 
-export default function WikiSidebar({ games, genres, activeGenre, featuredSlug = 'elden-ring' }) {
+export default function WikiSidebar({
+  games,
+  genres,
+  activeGenre,
+  featuredSlug = 'elden-ring',
+  backlinks = [],
+}) {
   const { user } = useAuth();
 
   return (
@@ -18,6 +24,9 @@ export default function WikiSidebar({ games, genres, activeGenre, featuredSlug =
           <li>
             <Link to="/?genre=all">All encyclopedia entries</Link>
           </li>
+          <li>
+            <Link to="/graph">Knowledge graph</Link>
+          </li>
           {user && (
             <li>
               <Link to="/games/new">Create article</Link>
@@ -25,6 +34,19 @@ export default function WikiSidebar({ games, genres, activeGenre, featuredSlug =
           )}
         </ul>
       </div>
+
+      {Array.isArray(backlinks) && backlinks.length > 0 && (
+        <div className="mw-portal">
+          <h3 className="mw-portal-heading">What links here</h3>
+          <ul className="mw-portal-list">
+            {backlinks.map((source) => (
+              <li key={source.slug}>
+                <Link to={`/games/${source.slug}`}>{source.title}</Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="mw-portal">
         <h3 className="mw-portal-heading">Browse by Genre</h3>
