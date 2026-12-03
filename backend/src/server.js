@@ -6,6 +6,7 @@ import authRoutes from './routes/auth.js';
 import gameRoutes from './routes/games.js';
 import revisionRoutes from './routes/revisions.js';
 import genreRoutes from './routes/genres.js';
+import graphRoutes from './routes/graph.js';
 
 const app = express();
 
@@ -24,6 +25,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/games', gameRoutes);
 app.use('/api/revisions', revisionRoutes);
 app.use('/api/genres', genreRoutes);
+app.use('/api/graph', graphRoutes);
 
 app.use((req, res) => {
   res.status(404).json({
