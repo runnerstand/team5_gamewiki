@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import ReactMarkdown from 'react-markdown';
 import Navbar from './components/Navbar.jsx';
+import WikiMarkdown from './components/WikiMarkdown.jsx';
 import WikiSidebar from './components/WikiSidebar.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 import { apiFetch } from './lib/api.js';
 import { LoginPage, RegisterPage } from './pages/AuthPages.jsx';
 import ArticleEditorPage from './pages/ArticleEditorPage.jsx';
 import ArticleHistoryPage from './pages/ArticleHistoryPage.jsx';
+import KnowledgeGraphPage from './pages/KnowledgeGraphPage.jsx';
 import { AdminGenresPage, AdminReviewPage } from './pages/AdminPages.jsx';
-import { renderWikiLinksToMarkdown } from './utils/wikilinks.js';
+import { slugifyHeading } from './utils/wikilinks.js';
 
 const FEATURED_GAME_SLUG = 'elden-ring';
 
@@ -18,14 +19,6 @@ const SORT_COMPARATORS = {
   year_asc: (a, b) => a.releaseYear - b.releaseYear || a.title.localeCompare(b.title),
   title_asc: (a, b) => a.title.localeCompare(b.title),
 };
-
-function slugifyHeading(text) {
-  return String(text)
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-}
 
 function extractHeadings(markdown) {
   return String(markdown || '')
@@ -393,7 +386,12 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
 
   return (
     <div className="mw-frame">
-      <WikiSidebar games={games} genres={genres} activeGenre={game.genre?.name || 'all'} />
+      <WikiSidebar
+        games={games}
+        genres={genres}
+        activeGenre={game.genre?.name || 'all'}
+        backlinks={game.backlinks}
+      />
       <main className="mw-sheet">
         <div className="mw-tabs">
           <span className="mw-tab active">Article</span>
@@ -481,23 +479,7 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
           )}
 
           <div className="mw-article-section">
-            <ReactMarkdown
-              components={{
-                h2: ({ children }) => (
-                  <h2 id={slugifyHeading(children)} className="mw-section-heading">
-                    {children}
-                  </h2>
-                ),
-                a: ({ href, children }) =>
-                  href && href.startsWith('/games/') ? (
-                    <Link to={href}>{children}</Link>
-                  ) : (
-                    <a href={href}>{children}</a>
-                  ),
-              }}
-            >
-              {renderWikiLinksToMarkdown(game.content)}
-            </ReactMarkdown>
+            <WikiMarkdown content={game.content} games={games} user={user} />
           </div>
         </div>
 
@@ -598,6 +580,10 @@ export default function App() {
         <Route
           path="/games/:slug"
           element={<ArticlePage games={games} genres={genres} onArticlesChanged={loadGames} />}
+        />
+        <Route
+          path="/graph"
+          element={<KnowledgeGraphPage games={games} genres={genres} />}
         />
         <Route path="/login" element={<LoginPage games={games} genres={genres} />} />
         <Route path="/register" element={<RegisterPage games={games} genres={genres} />} />
