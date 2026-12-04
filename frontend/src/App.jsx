@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import Navbar from './components/Navbar.jsx';
-import WikiMarkdown, { splitMarkdownSections } from './components/WikiMarkdown.jsx';
+import WikiMarkdown, { hasSpoilerSection, splitMarkdownSections } from './components/WikiMarkdown.jsx';
 import WikiSidebar from './components/WikiSidebar.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 import { apiFetch } from './lib/api.js';
@@ -13,11 +13,6 @@ import UserProfilePage from './pages/UserProfilePage.jsx';
 import { AdminGenresPage, AdminReviewPage, AdminUsersPage } from './pages/AdminPages.jsx';
 
 const FEATURED_GAME_SLUG = 'elden-ring';
-const SPOILER_FREE_STORAGE_KEY = 'gamevault-spoiler-free';
-
-function getInitialSpoilerFree() {
-  return localStorage.getItem(SPOILER_FREE_STORAGE_KEY) !== 'false';
-}
 
 const SORT_COMPARATORS = {
   year_desc: (a, b) => b.releaseYear - a.releaseYear || a.title.localeCompare(b.title),
@@ -420,7 +415,7 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
   );
 }
 
-function ArticlePage({ games, genres, onArticlesChanged, spoilerFree }) {
+function ArticlePage({ games, genres, onArticlesChanged }) {
   const { slug } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -600,7 +595,12 @@ function ArticlePage({ games, genres, onArticlesChanged, spoilerFree }) {
           </div>
         </div>
 
-        <h1 className="mw-article-title">{game.title}</h1>
+        <div className="mw-article-title-row">
+          {(game.hasSpoilers || hasSpoilerSection(game.content)) && (
+            <span className="mw-warning-tag">Spoiler Warning</span>
+          )}
+          <h1 className="mw-article-title">{game.title}</h1>
+        </div>
         <p className="mw-tagline-sub">
           From GameVault, the free video game encyclopedia
           {game.subtitle ? ` · ${game.subtitle}` : ''}
@@ -687,7 +687,6 @@ function ArticlePage({ games, genres, onArticlesChanged, spoilerFree }) {
               content={game.content}
               games={games}
               user={user}
-              spoilerFree={spoilerFree}
             />
           </div>
         </div>
@@ -740,11 +739,6 @@ export default function App() {
   const [genreRecords, setGenreRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [spoilerFree, setSpoilerFree] = useState(getInitialSpoilerFree);
-
-  useEffect(() => {
-    localStorage.setItem(SPOILER_FREE_STORAGE_KEY, String(spoilerFree));
-  }, [spoilerFree]);
 
   const loadGames = useCallback(async () => {
     try {
@@ -773,10 +767,7 @@ export default function App() {
 
   return (
     <div className="mw-root">
-      <Navbar
-        spoilerFree={spoilerFree}
-        onToggleSpoilerFree={() => setSpoilerFree((prev) => !prev)}
-      />
+      <Navbar />
       <Routes>
         <Route
           path="/"
@@ -815,7 +806,6 @@ export default function App() {
               games={games}
               genres={genres}
               onArticlesChanged={loadGames}
-              spoilerFree={spoilerFree}
             />
           }
         />

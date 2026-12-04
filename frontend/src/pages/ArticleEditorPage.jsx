@@ -629,7 +629,6 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
                       content={form.content}
                       games={games}
                       user={user}
-                      spoilerFree={false}
                     />
                   </div>
                 ) : (
@@ -644,10 +643,6 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
                     }
                   />
                 )}
-                <p className="mw-editor-hint">
-                  Headings matching ## Plot, ## Lore, or ## Setting and plot are automatically
-                  protected in Spoiler-free mode.
-                </p>
               </fieldset>
 
               {isEdit && (

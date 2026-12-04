@@ -19,7 +19,7 @@ function getInitialTheme() {
   return saved === 'light' || saved === 'dark' ? saved : 'dark';
 }
 
-export default function Navbar({ spoilerFree, onToggleSpoilerFree }) {
+export default function Navbar() {
   const [theme, setTheme] = useState(getInitialTheme);
   const { user, authLoading, logout, pendingCount, unreadNotifications } = useAuth();
   const navigate = useNavigate();
@@ -86,16 +86,6 @@ export default function Navbar({ spoilerFree, onToggleSpoilerFree }) {
                 <Link to="/login">Log in</Link>
               </>
             )}
-            <button
-              type="button"
-              className={
-                spoilerFree ? 'mw-button mw-spoiler-toggle active' : 'mw-button mw-spoiler-toggle'
-              }
-              aria-pressed={spoilerFree}
-              onClick={onToggleSpoilerFree}
-            >
-              {spoilerFree ? 'Spoiler-free: On' : 'Spoiler-free: Off'}
-            </button>
             <button
               type="button"
               className="mw-button"

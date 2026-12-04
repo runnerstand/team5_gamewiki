@@ -77,6 +77,10 @@ export function createSnapshotSchema() {
       ref: 'Genre',
       required: true,
     },
+    hasSpoilers: {
+      type: Boolean,
+      default: false,
+    },
   };
 }
 

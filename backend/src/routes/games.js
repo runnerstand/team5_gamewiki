@@ -70,6 +70,7 @@ const ARTICLE_VALIDATORS = [
     .withMessage('Cover caption must be at most 200 characters'),
   body('platforms').optional().isArray().withMessage('Platforms must be an array'),
   body('platforms.*').isString().trim(),
+  body('hasSpoilers').optional().isBoolean().toBoolean(),
 ];
 
 function escapeRegex(value) {
@@ -97,6 +98,7 @@ function buildSnapshotPayload(bodyData) {
     releaseYear: bodyData.releaseYear,
     platforms: Array.isArray(bodyData.platforms) ? bodyData.platforms.filter(Boolean) : [],
     genre: bodyData.genre,
+    hasSpoilers: Boolean(bodyData.hasSpoilers),
   };
 }
 

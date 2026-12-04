@@ -25,6 +25,7 @@ const INFOBOX_FIELDS = [
   { key: 'coverImage', label: 'Cover image' },
   { key: 'coverCaption', label: 'Cover caption' },
   { key: 'summary', label: 'Summary' },
+  { key: 'hasSpoilers', label: 'Spoiler warning', compareValue: (val) => (val ? 'Yes' : 'No') },
 ];
 
 const DIFF_ROW_STYLE = {
