@@ -1,9 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import WikiMarkdown from '../components/WikiMarkdown.jsx';
 import WikiSidebar from '../components/WikiSidebar.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { apiFetch } from '../lib/api.js';
+
+const STANDARD_PLATFORMS = [
+  'PC',
+  'PlayStation 5',
+  'PlayStation 4',
+  'PlayStation 3',
+  'Xbox Series X/S',
+  'Xbox One',
+  'Xbox 360',
+  'Nintendo Switch',
+  'NES',
+  'SNES',
+  'iOS',
+  'Android',
+];
 
 const EMPTY_FORM = {
   title: '',
@@ -14,11 +29,13 @@ const EMPTY_FORM = {
   composer: '',
   releaseYear: '2024',
   genre: '',
-  platforms: '',
+  selectedPlatforms: [],
+  otherPlatforms: '',
   engine: '',
   modes: '',
   coverImage: '',
   coverCaption: '',
+  hasSpoilers: false,
   summary: '',
   content: '',
   editSummary: '',
@@ -36,6 +53,20 @@ function isValidHttpUrl(value) {
 }
 
 function mapGameToForm(game) {
+  const rawPlatforms = Array.isArray(game.platforms)
+    ? game.platforms.map((item) => String(item || '').trim()).filter(Boolean)
+    : [];
+  const selectedSet = new Set();
+  const otherList = [];
+
+  for (const platform of rawPlatforms) {
+    if (STANDARD_PLATFORMS.includes(platform)) {
+      selectedSet.add(platform);
+    } else if (!otherList.includes(platform)) {
+      otherList.push(platform);
+    }
+  }
+
   return {
     title: game.title || '',
     subtitle: game.subtitle || '',
@@ -45,11 +76,13 @@ function mapGameToForm(game) {
     composer: game.composer || '',
     releaseYear: String(game.releaseYear || ''),
     genre: game.genre?._id || '',
-    platforms: Array.isArray(game.platforms) ? game.platforms.join(', ') : '',
+    selectedPlatforms: STANDARD_PLATFORMS.filter((platform) => selectedSet.has(platform)),
+    otherPlatforms: otherList.join(', '),
     engine: game.engine || '',
     modes: game.modes || '',
     coverImage: game.coverImage || '',
     coverCaption: game.coverCaption || '',
+    hasSpoilers: Boolean(game.hasSpoilers),
     summary: game.summary || '',
     content: game.content || '',
     editSummary: '',
@@ -103,6 +136,30 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
   const [notice, setNotice] = useState('');
   const [conflict, setConflict] = useState(null);
   const [previewFailed, setPreviewFailed] = useState(false);
+  const [formatHelpOpen, setFormatHelpOpen] = useState(false);
+
+  const contentTextareaRef = useRef(null);
+  const pendingSelectionRef = useRef(null);
+
+  useEffect(() => {
+    document.title = isEdit
+      ? `Editing ${form.title || slug} - GameVault`
+      : 'Create article - GameVault';
+  }, [isEdit, form.title, slug]);
+
+  useEffect(() => {
+    if (!pendingSelectionRef.current) {
+      return;
+    }
+    const { start, end } = pendingSelectionRef.current;
+    pendingSelectionRef.current = null;
+    const textarea = contentTextareaRef.current;
+    if (!textarea) {
+      return;
+    }
+    textarea.focus();
+    textarea.setSelectionRange(start, end);
+  }, [form.content]);
 
   useEffect(() => {
     setPreviewFailed(false);
@@ -160,6 +217,41 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
     };
   }
 
+  function handleTogglePlatform(platform) {
+    setForm((prev) => {
+      const exists = prev.selectedPlatforms.includes(platform);
+      const nextSelected = exists
+        ? prev.selectedPlatforms.filter((item) => item !== platform)
+        : STANDARD_PLATFORMS.filter(
+            (item) => item === platform || prev.selectedPlatforms.includes(item)
+          );
+      return { ...prev, selectedPlatforms: nextSelected };
+    });
+  }
+
+  function insertMarkdownSyntax(before, after = '', placeholder = '', requireLineStart = false) {
+    const textarea = contentTextareaRef.current;
+    if (!textarea) {
+      return;
+    }
+
+    const currentValue = form.content;
+    const start = textarea.selectionStart ?? currentValue.length;
+    const end = textarea.selectionEnd ?? currentValue.length;
+    const selected = currentValue.slice(start, end);
+    const linePrefix =
+      requireLineStart && start > 0 && currentValue[start - 1] !== '\n' ? '\n' : '';
+    const inner = selected || placeholder;
+    const fullBefore = `${linePrefix}${before}`;
+    const insertion = `${fullBefore}${inner}${after}`;
+    const nextValue = currentValue.slice(0, start) + insertion + currentValue.slice(end);
+    const cursorStart = start + fullBefore.length;
+    const cursorEnd = cursorStart + inner.length;
+
+    pendingSelectionRef.current = { start: cursorStart, end: cursorEnd };
+    setForm((prev) => ({ ...prev, content: nextValue }));
+  }
+
   function handleReloadLatestVersion() {
     if (!conflict) return;
     setBaseVersion(conflict.serverVersion);
@@ -190,6 +282,20 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
       return;
     }
 
+    const parsedOtherPlatforms = form.otherPlatforms
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const seenPlatforms = new Set();
+    const platforms = [];
+    for (const item of [...form.selectedPlatforms, ...parsedOtherPlatforms]) {
+      const key = item.toLowerCase();
+      if (!seenPlatforms.has(key)) {
+        seenPlatforms.add(key);
+        platforms.push(item);
+      }
+    }
+
     const payload = {
       title: form.title.trim(),
       subtitle: form.subtitle.trim(),
@@ -199,14 +305,12 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
       composer: form.composer.trim(),
       releaseYear: Number(form.releaseYear),
       genre: form.genre,
-      platforms: form.platforms
-        .split(',')
-        .map((item) => item.trim())
-        .filter(Boolean),
+      platforms,
       engine: form.engine.trim(),
       modes: form.modes.trim(),
       coverImage: form.coverImage.trim(),
       coverCaption: form.coverCaption.trim(),
+      hasSpoilers: Boolean(form.hasSpoilers),
       summary: form.summary.trim(),
       content: form.content,
     };
@@ -266,7 +370,7 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
     return (
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" />
-        <main className="mw-sheet">
+        <main id="main-content" className="mw-sheet">
           <div className="mw-empty-state">Checking session...</div>
         </main>
       </div>
@@ -277,7 +381,7 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
     return (
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" />
-        <main className="mw-sheet">
+        <main id="main-content" className="mw-sheet">
           <div className="mw-tabs">
             <span className="mw-tab active">Edit</span>
             <Link to="/" className="mw-tab-link">
@@ -304,7 +408,7 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
   return (
     <div className="mw-frame">
       <WikiSidebar games={games} genres={genres} activeGenre="all" />
-      <main className="mw-sheet">
+      <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
           <span className="mw-tab active">{isEdit ? `Editing ${form.title || slug}` : 'New article'}</span>
           <div className="mw-tabs-group">
@@ -511,17 +615,6 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
                   </div>
 
                   <div className="mw-form-field">
-                    <label htmlFor="ed-platforms">Platforms (comma-separated)</label>
-                    <input
-                      id="ed-platforms"
-                      type="text"
-                      value={form.platforms}
-                      onChange={updateField('platforms')}
-                      placeholder="PC, PlayStation 5, Nintendo Switch"
-                    />
-                  </div>
-
-                  <div className="mw-form-field">
                     <label htmlFor="ed-engine">Engine</label>
                     <input
                       id="ed-engine"
@@ -566,6 +659,40 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
                   </div>
                 </div>
 
+                <div className="mw-platform-section">
+                  <span id="ed-platforms-label" className="mw-control-label">
+                    Platforms
+                  </span>
+                  <div
+                    className="mw-platform-grid"
+                    role="group"
+                    aria-labelledby="ed-platforms-label"
+                  >
+                    {STANDARD_PLATFORMS.map((platform) => (
+                      <label key={platform} className="mw-platform-option">
+                        <input
+                          type="checkbox"
+                          checked={form.selectedPlatforms.includes(platform)}
+                          onChange={() => handleTogglePlatform(platform)}
+                        />
+                        <span>{platform}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <div className="mw-form-field">
+                    <label htmlFor="ed-other-platforms">
+                      Other platforms (comma-separated)
+                    </label>
+                    <input
+                      id="ed-other-platforms"
+                      type="text"
+                      value={form.otherPlatforms}
+                      onChange={updateField('otherPlatforms')}
+                      placeholder="e.g. PlayStation 2, GameCube, Steam Deck"
+                    />
+                  </div>
+                </div>
+
                 {hasValidCoverUrl && (
                   <div className="mw-cover-preview">
                     {previewFailed ? (
@@ -597,6 +724,18 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
                     onChange={updateField('summary')}
                   />
                 </div>
+
+                <label className="mw-checkbox-field" htmlFor="ed-has-spoilers">
+                  <input
+                    id="ed-has-spoilers"
+                    type="checkbox"
+                    checked={form.hasSpoilers}
+                    onChange={(event) =>
+                      setForm((prev) => ({ ...prev, hasSpoilers: event.target.checked }))
+                    }
+                  />
+                  <span>Contains major plot or ending spoilers</span>
+                </label>
               </fieldset>
 
               <fieldset className="mw-fieldset">
@@ -632,16 +771,78 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
                     />
                   </div>
                 ) : (
-                  <textarea
-                    id="ed-content"
-                    rows={14}
-                    className="mw-editor-textarea"
-                    value={form.content}
-                    onChange={updateField('content')}
-                    placeholder={
-                      '## Gameplay\n\nWrite article sections in Markdown. Link other articles using [[Title]].'
-                    }
-                  />
+                  <>
+                    <div className="mw-format-help-wrap">
+                      <button
+                        type="button"
+                        className="mw-button"
+                        aria-expanded={formatHelpOpen}
+                        aria-controls="ed-format-help-panel"
+                        onClick={() => setFormatHelpOpen((prev) => !prev)}
+                      >
+                        Formatting help
+                      </button>
+                      {formatHelpOpen && (
+                        <div id="ed-format-help-panel" className="mw-format-help-panel">
+                          <div className="mw-format-buttons">
+                            <button
+                              type="button"
+                              className="mw-button"
+                              onClick={() => insertMarkdownSyntax('## ', '', 'Heading', true)}
+                            >
+                              ## Heading
+                            </button>
+                            <button
+                              type="button"
+                              className="mw-button"
+                              onClick={() => insertMarkdownSyntax('### ', '', 'Subheading', true)}
+                            >
+                              ### Subheading
+                            </button>
+                            <button
+                              type="button"
+                              className="mw-button"
+                              onClick={() => insertMarkdownSyntax('**', '**', 'bold text')}
+                            >
+                              **Bold**
+                            </button>
+                            <button
+                              type="button"
+                              className="mw-button"
+                              onClick={() => insertMarkdownSyntax('[[', ']]', 'Wiki Link')}
+                            >
+                              [[Wiki Link]]
+                            </button>
+                            <button
+                              type="button"
+                              className="mw-button"
+                              onClick={() =>
+                                insertMarkdownSyntax('![', '](https://)', 'Caption')
+                              }
+                            >
+                              ![Caption](url)
+                            </button>
+                          </div>
+                          <p className="mw-editor-hint">
+                            Keep articles neutral, factual, and encyclopedic: document gameplay
+                            systems, development history, and reception with zero walkthroughs or
+                            strategy guides.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                    <textarea
+                      ref={contentTextareaRef}
+                      id="ed-content"
+                      rows={14}
+                      className="mw-editor-textarea"
+                      value={form.content}
+                      onChange={updateField('content')}
+                      placeholder={
+                        '## Gameplay\n\nWrite article sections in Markdown. Link other articles using [[Title]].'
+                      }
+                    />
+                  </>
                 )}
               </fieldset>
 

@@ -9,7 +9,7 @@ function AdminShell({ games, genres, title, children }) {
   return (
     <div className="mw-frame">
       <WikiSidebar games={games} genres={genres} activeGenre="all" />
-      <main className="mw-sheet">
+      <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
           <span className="mw-tab active">Special page</span>
           <Link to="/" className="mw-tab-link">
@@ -76,6 +76,10 @@ export function AdminGenresPage({ games, genres, onArticlesChanged }) {
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    document.title = 'Manage genres - GameVault';
+  }, []);
 
   useEffect(() => {
     if (!authLoading && user?.role === 'admin') {
@@ -337,6 +341,10 @@ export function AdminReviewPage({ games, genres, onArticlesChanged }) {
   }
 
   useEffect(() => {
+    document.title = 'Review queue - GameVault';
+  }, []);
+
+  useEffect(() => {
     if (!authLoading && user?.role === 'admin') {
       loadPending();
     }
@@ -520,6 +528,10 @@ export function AdminUsersPage({ games, genres, onArticlesChanged }) {
       setLoadingArchived(false);
     }
   }
+
+  useEffect(() => {
+    document.title = 'User administration - GameVault';
+  }, []);
 
   useEffect(() => {
     if (authLoading || user?.role !== 'admin') {

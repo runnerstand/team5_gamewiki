@@ -61,6 +61,12 @@ export default function ArticleHistoryPage({ games, genres, onArticlesChanged })
   }, [slug]);
 
   useEffect(() => {
+    document.title = game
+      ? `${game.title}: Revision history - GameVault`
+      : 'Revision history - GameVault';
+  }, [game]);
+
+  useEffect(() => {
     setComparedPair(null);
     setNotice('');
     loadHistory();
@@ -109,7 +115,7 @@ export default function ArticleHistoryPage({ games, genres, onArticlesChanged })
   return (
     <div className="mw-frame">
       <WikiSidebar games={games} genres={genres} activeGenre={game?.genre?.name || 'all'} />
-      <main className="mw-sheet">
+      <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
           <span className="mw-tab active">Article</span>
           <div className="mw-tabs-group">

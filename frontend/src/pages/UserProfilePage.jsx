@@ -43,6 +43,10 @@ export default function UserProfilePage({ games, genres }) {
   const [profileNotice, setProfileNotice] = useState('');
 
   useEffect(() => {
+    document.title = `${username} - GameVault`;
+  }, [username]);
+
+  useEffect(() => {
     let active = true;
     setLoading(true);
     setError('');
@@ -123,7 +127,7 @@ export default function UserProfilePage({ games, genres }) {
     return (
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" />
-        <main className="mw-sheet">
+        <main id="main-content" className="mw-sheet">
           <div className="mw-empty-state">Loading user profile...</div>
         </main>
       </div>
@@ -134,7 +138,7 @@ export default function UserProfilePage({ games, genres }) {
     return (
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" />
-        <main className="mw-sheet">
+        <main id="main-content" className="mw-sheet">
           <div className="mw-tabs">
             <span className="mw-tab active">User page</span>
             <Link to="/" className="mw-tab-link">
@@ -161,7 +165,7 @@ export default function UserProfilePage({ games, genres }) {
   return (
     <div className="mw-frame">
       <WikiSidebar games={games} genres={genres} activeGenre="all" />
-      <main className="mw-sheet">
+      <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
           <span className="mw-tab active">User page</span>
           <Link to="/" className="mw-tab-link">

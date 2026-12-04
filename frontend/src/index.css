@@ -994,6 +994,121 @@ textarea:focus-visible {
   margin-top: 1.5rem;
 }
 
+.mw-categories-bar {
+  margin-top: 1.5rem;
+  padding: 0.5rem 0.85rem;
+  background-color: var(--mw-bg-page);
+  border: 1px solid var(--mw-border);
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--mw-text);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0;
+}
+
+.mw-categories-label {
+  font-weight: 600;
+  margin-right: 0.45rem;
+}
+
+.mw-category-sep {
+  color: var(--mw-text-muted);
+  margin: 0 0.5rem;
+  user-select: none;
+}
+
+.mw-platform-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-bottom: 0.75rem;
+}
+
+.mw-platform-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.4rem 0.6rem;
+}
+
+.mw-platform-option {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.55rem;
+  background-color: var(--mw-bg-sheet);
+  border: 1px solid var(--mw-border-light);
+  font-size: 0.84rem;
+  font-weight: 400;
+  color: var(--mw-text);
+  cursor: pointer;
+}
+
+.mw-platform-option:hover {
+  background-color: var(--mw-bg-box);
+  border-color: var(--mw-border);
+}
+
+.mw-platform-option input[type='checkbox'] {
+  width: 0.95rem;
+  height: 0.95rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--mw-accent-bg);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mw-checkbox-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--mw-text);
+  cursor: pointer;
+}
+
+.mw-checkbox-field input[type='checkbox'] {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--mw-accent-bg);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mw-format-help-wrap {
+  margin-bottom: 0.65rem;
+}
+
+.mw-format-help-panel {
+  margin-top: 0.5rem;
+  padding: 0.65rem 0.8rem;
+  background-color: var(--mw-bg-sheet);
+  border: 1px solid var(--mw-border-light);
+}
+
+.mw-format-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.mw-format-buttons .mw-button {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.78rem;
+  padding: 0.25rem 0.55rem;
+}
+
+.mw-format-help-panel .mw-editor-hint {
+  margin: 0;
+}
+
 .mw-form {
   max-width: 420px;
   display: flex;
@@ -1917,7 +2032,8 @@ textarea:focus-visible {
   .mw-tabs,
   .mw-button,
   .mw-skip-link,
-  .mw-unverified-bar {
+  .mw-unverified-bar,
+  .mw-format-help-wrap {
     display: none !important;
   }
 

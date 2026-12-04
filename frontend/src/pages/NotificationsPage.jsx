@@ -36,6 +36,10 @@ export default function NotificationsPage({ games, genres }) {
   }, [setUnreadNotifications]);
 
   useEffect(() => {
+    document.title = 'Notifications - GameVault';
+  }, []);
+
+  useEffect(() => {
     if (authLoading || !user?._id) {
       return;
     }
@@ -78,7 +82,7 @@ export default function NotificationsPage({ games, genres }) {
     return (
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" />
-        <main className="mw-sheet">
+        <main id="main-content" className="mw-sheet">
           <div className="mw-empty-state">Checking session...</div>
         </main>
       </div>
@@ -89,7 +93,7 @@ export default function NotificationsPage({ games, genres }) {
     return (
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" />
-        <main className="mw-sheet">
+        <main id="main-content" className="mw-sheet">
           <div className="mw-tabs">
             <span className="mw-tab active">Special page</span>
             <Link to="/" className="mw-tab-link">
@@ -113,7 +117,7 @@ export default function NotificationsPage({ games, genres }) {
   return (
     <div className="mw-frame">
       <WikiSidebar games={games} genres={genres} activeGenre="all" />
-      <main className="mw-sheet">
+      <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
           <span className="mw-tab active">Special page</span>
           <Link to="/" className="mw-tab-link">

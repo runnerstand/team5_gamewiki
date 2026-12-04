@@ -8,6 +8,7 @@ import WikiMarkdown, {
 } from './components/WikiMarkdown.jsx';
 import WikiSidebar from './components/WikiSidebar.jsx';
 import { useAuth } from './context/AuthContext.jsx';
+import { usePreferences } from './context/PreferencesContext.jsx';
 import { apiFetch } from './lib/api.js';
 import { LoginPage, RegisterPage, VerifyEmailPage } from './pages/AuthPages.jsx';
 import ArticleEditorPage from './pages/ArticleEditorPage.jsx';
@@ -25,11 +26,12 @@ const SORT_COMPARATORS = {
 };
 
 const CREDIT_FILTER_DEFS = [
-  { key: 'developer', label: 'Developer' },
-  { key: 'director', label: 'Director' },
-  { key: 'composer', label: 'Composer' },
-  { key: 'engine', label: 'Engine' },
-  { key: 'platform', label: 'Platform' },
+  { key: 'developer', labelKey: 'developer' },
+  { key: 'director', labelKey: 'director' },
+  { key: 'composer', labelKey: 'composer' },
+  { key: 'engine', labelKey: 'engine' },
+  { key: 'platform', labelKey: 'platform' },
+  { key: 'decade', labelKey: 'decadeLabel' },
 ];
 
 function buildCreditLink(key, value) {
@@ -84,6 +86,7 @@ function LeadParagraph({ game }) {
 }
 
 function MainPortalPage({ games, genres, genreRecords, loading, error }) {
+  const { t } = usePreferences();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlSearch = searchParams.get('search') || '';
   const [search, setSearch] = useState(urlSearch);
@@ -96,6 +99,18 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
   const rawGenre = searchParams.get('genre') || 'all';
   const selectedGenre = genres.includes(rawGenre) ? rawGenre : 'all';
   const view = searchParams.get('view') === 'timeline' ? 'timeline' : 'index';
+
+  useEffect(() => {
+    if (view === 'timeline') {
+      document.title =
+        selectedGenre !== 'all'
+          ? `${selectedGenre}: ${t('timelineView')} - GameVault`
+          : `${t('timelineView')} - GameVault`;
+    } else {
+      document.title = selectedGenre !== 'all' ? `${selectedGenre} - GameVault` : 'GameVault';
+    }
+  }, [view, selectedGenre, t]);
+
   const activeCreditFilters = CREDIT_FILTER_DEFS.map((def) => ({
     ...def,
     value: (searchParams.get(def.key) || '').trim(),
@@ -117,6 +132,9 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
           return (game.platforms || []).some(
             (platform) => String(platform || '').trim().toLowerCase() === target
           );
+        }
+        if (key === 'decade') {
+          return `${Math.floor(game.releaseYear / 10) * 10}s`.toLowerCase() === target;
         }
         return String(game[key] || '').trim().toLowerCase() === target;
       });
@@ -171,7 +189,7 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" view={view} />
         <main id="main-content" className="mw-sheet">
-          <div className="mw-empty-state">Loading GameVault encyclopedia...</div>
+          <div className="mw-empty-state">{t('loadingCatalog')}</div>
         </main>
       </div>
     );
@@ -183,8 +201,8 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
         <WikiSidebar games={games} genres={genres} activeGenre="all" view={view} />
         <main id="main-content" className="mw-sheet">
           <div className="mw-message-box mw-error-box" role="alert">
-            <p>Could not load articles from the backend API ({error}).</p>
-            <p>Confirm the Express server is running on port 5000.</p>
+            <p>{t('apiError', { error })}</p>
+            <p>{t('apiErrorHint')}</p>
           </div>
         </main>
       </div>
@@ -200,23 +218,20 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
       <WikiSidebar games={games} genres={genres} activeGenre={selectedGenre} view={view} />
       <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
-          <span className="mw-tab active">Main Page</span>
+          <span className="mw-tab active">{t('mainPage')}</span>
         </div>
 
         <section className="mw-welcome-banner">
           <div className="mw-welcome-text">
-            <h1>Welcome to GameVault</h1>
-            <p>
-              The community video game encyclopedia that anyone can explore. {games.length} articles
-              across {genres.length} genres.
-            </p>
+            <h1>{t('welcomeTitle')}</h1>
+            <p>{t('welcomeSubtitle', { articles: games.length, genres: genres.length })}</p>
           </div>
         </section>
 
         {featuredGame && (
           <section className="mw-featured-box" aria-labelledby="featured-heading">
             <h2 id="featured-heading" className="mw-box-header">
-              From today&apos;s featured article
+              {t('featuredHeading')}
             </h2>
             <div className="mw-featured-body">
               <h3>
@@ -233,25 +248,25 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
 
         <section aria-labelledby="directory-heading">
           <h2 id="directory-heading" className="mw-section-heading">
-            Encyclopedia index
+            {t('indexHeading')}
           </h2>
 
           <div className="mw-controls" role="search">
             <div className="mw-control-group">
-              <label htmlFor="wiki-search">Search title or developer</label>
+              <label htmlFor="wiki-search">{t('searchLabel')}</label>
               <input
                 id="wiki-search"
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search GameVault (e.g. FromSoftware, Portal 2)..."
+                placeholder={t('searchPlaceholder')}
               />
             </div>
 
             <div className="mw-control-group">
-              <label htmlFor="wiki-genre">Genre</label>
+              <label htmlFor="wiki-genre">{t('genreLabel')}</label>
               <select id="wiki-genre" value={selectedGenre} onChange={handleGenreChange}>
-                <option value="all">All genres</option>
+                <option value="all">{t('allGenres')}</option>
                 {genres.map((genre) => (
                   <option key={genre} value={genre}>
                     {genre}
@@ -261,22 +276,22 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
             </div>
 
             <div className="mw-control-group">
-              <label htmlFor="wiki-sort">Sort order</label>
+              <label htmlFor="wiki-sort">{t('sortLabel')}</label>
               <select
                 id="wiki-sort"
                 value={view === 'timeline' ? 'year_asc' : sort}
                 onChange={(event) => setSort(event.target.value)}
                 disabled={view === 'timeline'}
               >
-                <option value="year_desc">Release year: newest first</option>
-                <option value="year_asc">Release year: oldest first</option>
-                <option value="title_asc">Title: A to Z</option>
+                <option value="year_desc">{t('sortYearDesc')}</option>
+                <option value="year_asc">{t('sortYearAsc')}</option>
+                <option value="title_asc">{t('sortTitleAsc')}</option>
               </select>
             </div>
 
             <div className="mw-control-group">
               <span id="wiki-view-label" className="mw-control-label">
-                View
+                {t('viewLabel')}
               </span>
               <div className="mw-view-toggle" role="group" aria-labelledby="wiki-view-label">
                 <button
@@ -285,7 +300,7 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
                   aria-pressed={view === 'index'}
                   onClick={() => handleViewChange('index')}
                 >
-                  Index
+                  {t('indexView')}
                 </button>
                 <button
                   type="button"
@@ -293,7 +308,7 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
                   aria-pressed={view === 'timeline'}
                   onClick={() => handleViewChange('timeline')}
                 >
-                  Evolution timeline
+                  {t('timelineView')}
                 </button>
               </div>
             </div>
@@ -302,39 +317,49 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
           {activeCreditFilters.length > 0 && (
             <div className="mw-credit-filter-banner" role="status">
               <span>
-                Filtered by{' '}
+                {t('filteredBy')}{' '}
                 {activeCreditFilters.map((filter, index) => (
                   <Fragment key={filter.key}>
                     {index > 0 && ' \u00b7 '}
-                    <strong>{filter.label}</strong>: {filter.value}
+                    {filter.key === 'decade' ? (
+                      <strong>
+                        {t(filter.labelKey, { decade: filter.value.replace(/s$/i, '') })}
+                      </strong>
+                    ) : (
+                      <>
+                        <strong>{t(filter.labelKey)}</strong>: {filter.value}
+                      </>
+                    )}
                   </Fragment>
                 ))}
               </span>
               <button type="button" className="mw-button" onClick={handleClearCreditFilters}>
-                Clear filter
+                {t('clearFilter')}
               </button>
             </div>
           )}
 
           {matchingGames.length === 0 ? (
             <div className="mw-empty-state">
-              <p>No encyclopedia articles matched your current search or genre filter.</p>
+              <p>{t('emptyCatalog')}</p>
               <button type="button" className="mw-button" onClick={handleResetFilters}>
-                Reset search and filters
+                {t('resetFilters')}
               </button>
             </div>
           ) : view === 'timeline' ? (
             <>
               {selectedGenre !== 'all' && (
                 <div className="mw-timeline-genre-callout">
-                  <h3>History &amp; evolution of {selectedGenre}</h3>
+                  <h3>{t('historyEvolutionOf', { genre: selectedGenre })}</h3>
                   {activeGenreRecord?.description && <p>{activeGenreRecord.description}</p>}
                 </div>
               )}
 
               {decadeGroups.map((group) => (
                 <section key={group.decade} className="mw-timeline-decade">
-                  <h3 className="mw-timeline-decade-heading">{group.decade}</h3>
+                  <h3 className="mw-timeline-decade-heading">
+                    {t('decadeLabel', { decade: group.decade.replace(/s$/i, '') })}
+                  </h3>
                   <ol className="mw-timeline">
                     {group.items.map((game) => {
                       const metaParts = [
@@ -383,11 +408,11 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
                 <table className="mw-directory-table">
                   <thead>
                     <tr>
-                      <th>Article</th>
-                      <th>Genre</th>
-                      <th>Developer</th>
-                      <th>Release</th>
-                      <th>Platforms</th>
+                      <th>{t('tableArticle')}</th>
+                      <th>{t('tableGenre')}</th>
+                      <th>{t('tableDeveloper')}</th>
+                      <th>{t('tableRelease')}</th>
+                      <th>{t('tablePlatforms')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -436,6 +461,7 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
   const { slug } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { t } = usePreferences();
   const [game, setGame] = useState(null);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState('');
@@ -445,6 +471,12 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
   useEffect(() => {
     setCoverFailed(false);
   }, [game?.slug, game?.coverImage]);
+
+  useEffect(() => {
+    if (!loading) {
+      document.title = game ? `${game.title} - GameVault` : `${t('articleNotFound')} - GameVault`;
+    }
+  }, [loading, game, t]);
 
   useEffect(() => {
     let active = true;
@@ -495,7 +527,7 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" />
         <main id="main-content" className="mw-sheet">
-          <div className="mw-empty-state">Loading article...</div>
+          <div className="mw-empty-state">{t('loadingArticle')}</div>
         </main>
       </div>
     );
@@ -507,9 +539,9 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
         <WikiSidebar games={games} genres={genres} activeGenre="all" />
         <main id="main-content" className="mw-sheet">
           <div className="mw-message-box mw-error-box" role="alert">
-            <p>Could not load article ({fetchError}).</p>
+            <p>{t('apiError', { error: fetchError })}</p>
             <p>
-              <Link to="/">Return to Main Page</Link>
+              <Link to="/">{t('returnMainPage')}</Link>
             </p>
           </div>
         </main>
@@ -523,19 +555,19 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
         <WikiSidebar games={games} genres={genres} activeGenre="all" />
         <main id="main-content" className="mw-sheet">
           <div className="mw-tabs">
-            <span className="mw-tab active">Article</span>
+            <span className="mw-tab active">{t('articleTab')}</span>
             <Link to="/" className="mw-tab-link">
-              All articles
+              {t('allArticlesTab')}
             </Link>
           </div>
-          <h1 className="mw-article-title">Article not found</h1>
+          <h1 className="mw-article-title">{t('articleNotFound')}</h1>
           <p className="mw-tagline-sub">From GameVault, the free video game encyclopedia</p>
           <div className="mw-not-found-box">
             <p>
               GameVault does not have an encyclopedia article with the slug <code>{slug}</code>.
             </p>
             <p>
-              Return to the <Link to="/">Main Page</Link> or select an existing article below:
+              <Link to="/">{t('returnMainPage')}</Link>
             </p>
             <ul>
               {games.map((entry) => (
@@ -559,14 +591,14 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
     content: value ? <Link to={buildCreditLink(key, value)}>{value}</Link> : null,
   });
   const infoboxRows = [
-    creditLinkRow('developer', 'Developer', game.developer),
-    { label: 'Publisher', content: game.publisher || null },
-    creditLinkRow('director', 'Director', game.director),
-    creditLinkRow('composer', 'Composer', game.composer),
-    { label: 'Release', content: game.releaseYear ? String(game.releaseYear) : null },
-    { label: 'Genre', content: game.genre?.name || 'Uncategorized' },
+    creditLinkRow('developer', t('developer'), game.developer),
+    { label: t('publisher'), content: game.publisher || null },
+    creditLinkRow('director', t('director'), game.director),
+    creditLinkRow('composer', t('composer'), game.composer),
+    { label: t('release'), content: game.releaseYear ? String(game.releaseYear) : null },
+    { label: t('genre'), content: game.genre?.name || t('uncategorized') },
     {
-      label: 'Platforms',
+      label: t('platforms'),
       content:
         platforms.length > 0
           ? platforms.map((platform, index) => (
@@ -577,9 +609,40 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
             ))
           : null,
     },
-    creditLinkRow('engine', 'Engine', game.engine),
-    { label: 'Mode', content: game.modes || null },
+    creditLinkRow('engine', t('engine'), game.engine),
+    { label: t('mode'), content: game.modes || null },
   ].filter((row) => Boolean(row.content));
+
+  const categoryLinks = [];
+  if (game.genre?.name) {
+    categoryLinks.push({
+      key: `genre-${game.genre.name}`,
+      label: game.genre.name,
+      to: `/?genre=${encodeURIComponent(game.genre.name)}&view=timeline`,
+    });
+  }
+  if (Number.isFinite(Number(game.releaseYear))) {
+    const decade = `${Math.floor(game.releaseYear / 10) * 10}s`;
+    categoryLinks.push({
+      key: `decade-${decade}`,
+      label: `${decade} ${t('videoGamesSuffix')}`,
+      to: `/?decade=${decade}&view=timeline`,
+    });
+  }
+  if (game.developer) {
+    categoryLinks.push({
+      key: `developer-${game.developer}`,
+      label: `${game.developer} ${t('gamesSuffix')}`,
+      to: `/?developer=${encodeURIComponent(game.developer)}&view=timeline`,
+    });
+  }
+  if (game.engine) {
+    categoryLinks.push({
+      key: `engine-${game.engine}`,
+      label: game.engine,
+      to: `/?engine=${encodeURIComponent(game.engine)}&view=timeline`,
+    });
+  }
 
   return (
     <div className="mw-frame">
@@ -593,23 +656,23 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
       />
       <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
-          <span className="mw-tab active">Article</span>
+          <span className="mw-tab active">{t('articleTab')}</span>
           <div className="mw-tabs-group">
-            <span className="mw-tab active">Read</span>
+            <span className="mw-tab active">{t('readTab')}</span>
             {user && (
               <Link to={`/games/${game.slug}/edit`} className="mw-tab-link">
-                Edit
+                {t('editTab')}
               </Link>
             )}
             <Link to={`/games/${game.slug}/history`} className="mw-tab-link">
-              View history
+              {t('viewHistory')}
             </Link>
             <Link to="/" className="mw-tab-link">
-              All articles
+              {t('allArticlesTab')}
             </Link>
             {user?.role === 'admin' && (
               <button type="button" className="mw-button" onClick={handleArchiveToggle}>
-                {game.archived ? 'Restore' : 'Archive'}
+                {game.archived ? t('restore') : t('archive')}
               </button>
             )}
           </div>
@@ -617,23 +680,25 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
 
         <div className="mw-article-title-row">
           {(game.hasSpoilers || hasSpoilerSection(game.content)) && (
-            <span className="mw-warning-tag">Spoiler Warning</span>
+            <span className="mw-warning-tag">{t('spoilerWarning')}</span>
           )}
           <h1 className="mw-article-title">{game.title}</h1>
         </div>
         <p className="mw-tagline-sub">
           From GameVault, the free video game encyclopedia
           {game.subtitle ? ` · ${game.subtitle}` : ''}
-          {` · Version ${game.version || 1}`}
+          {` · ${t('versionLabel', { version: game.version || 1 })}`}
           {game.author?.username && (
             <>
-              {' · Created by '}
+              {` · ${t('authorLabel')} `}
               <Link to={`/users/${encodeURIComponent(game.author.username)}`}>
                 {game.author.username}
               </Link>
             </>
           )}
-          {game.pendingCount > 0 ? ` · ${game.pendingCount} pending edit(s)` : ''}
+          {game.pendingCount > 0
+            ? ` · ${t('pendingEditsLabel', { count: game.pendingCount })}`
+            : ''}
         </p>
 
         {user?.role === 'admin' && game.pendingCount > 0 && (
@@ -687,8 +752,8 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
           <LeadParagraph game={game} />
 
           {headings.length > 0 && (
-            <nav className="wiki-toc" aria-label="Contents">
-              <div className="wiki-toc-title">Contents</div>
+            <nav className="wiki-toc" aria-label={t('contents')}>
+              <div className="wiki-toc-title">{t('contents')}</div>
               <ol className="wiki-toc-list">
                 {headings.map((item, index) => (
                   <li key={item.key}>
@@ -707,6 +772,7 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
               content={game.content}
               games={games}
               user={user}
+              warningLabel={t('spoilerWarning')}
             />
           </div>
         </div>
@@ -714,7 +780,7 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
         {Array.isArray(game.backlinks) && game.backlinks.length > 0 && (
           <section className="mw-backlinks-box" aria-labelledby="backlinks-heading">
             <h2 id="backlinks-heading" className="mw-section-heading">
-              Pages that link here
+              {t('pagesThatLinkHere')}
             </h2>
             <ul className="mw-portal-list">
               {game.backlinks.map((source) => (
@@ -725,12 +791,34 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
             </ul>
           </section>
         )}
+
+        {categoryLinks.length > 0 && (
+          <nav className="mw-categories-bar" aria-label={t('categories')}>
+            <span className="mw-categories-label">{t('categories')}:</span>
+            {categoryLinks.map((category, index) => (
+              <Fragment key={category.key}>
+                {index > 0 && (
+                  <span className="mw-category-sep" aria-hidden="true">
+                    |
+                  </span>
+                )}
+                <Link to={category.to}>{category.label}</Link>
+              </Fragment>
+            ))}
+          </nav>
+        )}
       </main>
     </div>
   );
 }
 
 function NotFoundPage({ games, genres }) {
+  const { t } = usePreferences();
+
+  useEffect(() => {
+    document.title = `${t('pageNotFound')} - GameVault`;
+  }, [t]);
+
   return (
     <div className="mw-frame">
       <WikiSidebar games={games} genres={genres} activeGenre="all" />
@@ -738,15 +826,15 @@ function NotFoundPage({ games, genres }) {
         <div className="mw-tabs">
           <span className="mw-tab active">Special page</span>
           <Link to="/" className="mw-tab-link">
-            Main Page
+            {t('mainPage')}
           </Link>
         </div>
-        <h1 className="mw-article-title">Page not found</h1>
+        <h1 className="mw-article-title">{t('pageNotFound')}</h1>
         <p className="mw-tagline-sub">From GameVault, the free video game encyclopedia</p>
         <div className="mw-not-found-box">
           <p>The requested GameVault page does not exist.</p>
           <p>
-            Return to the <Link to="/">Main Page</Link>.
+            <Link to="/">{t('returnMainPage')}</Link>
           </p>
         </div>
       </main>
