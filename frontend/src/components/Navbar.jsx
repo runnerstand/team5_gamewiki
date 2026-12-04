@@ -12,6 +12,7 @@ export default function Navbar({ games = [] }) {
     setFontSize,
     readingWidth,
     setReadingWidth,
+    openAiDrawer,
     t,
   } = usePreferences();
   const navigate = useNavigate();
@@ -248,6 +249,10 @@ export default function Navbar({ games = [] }) {
                 <Link to="/login">{t('logIn')}</Link>
               </>
             )}
+
+            <button type="button" className="mw-button" onClick={openAiDrawer}>
+              {t('askGameVault')}
+            </button>
 
             <div className="mw-appearance-wrap" ref={appearanceRef}>
               <button

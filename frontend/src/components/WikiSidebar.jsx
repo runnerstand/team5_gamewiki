@@ -14,7 +14,7 @@ export default function WikiSidebar({
   articleSlug = '',
 }) {
   const { user, pendingCount, unreadNotifications } = useAuth();
-  const { language, setLanguage, t } = usePreferences();
+  const { language, setLanguage, openAiDrawer, t } = usePreferences();
   const [activeHeadingId, setActiveHeadingId] = useState('');
 
   useEffect(() => {
@@ -109,6 +109,11 @@ export default function WikiSidebar({
           <li>
             <Link to={`/games/${featuredSlug}`}>{t('featuredArticle')}</Link>
           </li>
+          <li>
+            <button type="button" className="mw-link-button" onClick={openAiDrawer}>
+              {t('askGameVault')}
+            </button>
+          </li>
         </ul>
       </div>
 
@@ -143,6 +148,9 @@ export default function WikiSidebar({
       <div className="mw-portal">
         <h3 className="mw-portal-heading">{t('community')}</h3>
         <ul className="mw-portal-list">
+          <li>
+            <Link to="/community">{t('communityPortal')}</Link>
+          </li>
           {user ? (
             <>
               <li>

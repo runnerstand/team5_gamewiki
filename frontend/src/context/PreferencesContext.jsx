@@ -43,6 +43,15 @@ export function PreferencesProvider({ children }) {
   const [language, setLanguageState] = useState(() =>
     readPreference(LANGUAGE_STORAGE_KEY, VALID_LANGUAGES, 'en')
   );
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
+
+  const openAiDrawer = useCallback(() => {
+    setAiDrawerOpen(true);
+  }, []);
+
+  const closeAiDrawer = useCallback(() => {
+    setAiDrawerOpen(false);
+  }, []);
 
   const setTheme = useCallback((nextTheme) => {
     if (VALID_THEMES.includes(nextTheme)) {
@@ -101,6 +110,9 @@ export function PreferencesProvider({ children }) {
         setReadingWidth,
         language,
         setLanguage,
+        aiDrawerOpen,
+        openAiDrawer,
+        closeAiDrawer,
         t,
       }}
     >

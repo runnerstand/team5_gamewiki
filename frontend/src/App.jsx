@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import AiNavigatorDrawer from './components/AiNavigatorDrawer.jsx';
 import Navbar from './components/Navbar.jsx';
 import WikiMarkdown, {
   extractArticleHeadings,
@@ -13,11 +14,19 @@ import { apiFetch } from './lib/api.js';
 import { LoginPage, RegisterPage, VerifyEmailPage } from './pages/AuthPages.jsx';
 import ArticleEditorPage from './pages/ArticleEditorPage.jsx';
 import ArticleHistoryPage from './pages/ArticleHistoryPage.jsx';
+import CommunityPage from './pages/CommunityPage.jsx';
 import NotificationsPage from './pages/NotificationsPage.jsx';
 import UserProfilePage from './pages/UserProfilePage.jsx';
 import { AdminGenresPage, AdminReviewPage, AdminUsersPage } from './pages/AdminPages.jsx';
 
 const FEATURED_GAME_SLUG = 'elden-ring';
+
+const NEWS_CATEGORY_KEY = {
+  release: 'newsCategoryRelease',
+  update: 'newsCategoryUpdate',
+  milestone: 'newsCategoryMilestone',
+  industry: 'newsCategoryIndustry',
+};
 
 const SORT_COMPARATORS = {
   year_desc: (a, b) => b.releaseYear - a.releaseYear || a.title.localeCompare(b.title),
@@ -86,15 +95,40 @@ function LeadParagraph({ game }) {
 }
 
 function MainPortalPage({ games, genres, genreRecords, loading, error }) {
-  const { t } = usePreferences();
+  const { language, t } = usePreferences();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlSearch = searchParams.get('search') || '';
   const [search, setSearch] = useState(urlSearch);
   const [sort, setSort] = useState('year_desc');
+  const [newsItems, setNewsItems] = useState([]);
+  const [newsLoading, setNewsLoading] = useState(true);
+  const [newsError, setNewsError] = useState('');
 
   useEffect(() => {
     setSearch(urlSearch);
   }, [urlSearch]);
+
+  useEffect(() => {
+    let active = true;
+    setNewsLoading(true);
+    setNewsError('');
+
+    apiFetch('/news')
+      .then((data) => {
+        if (!active) return;
+        setNewsItems(Array.isArray(data) ? data : []);
+        setNewsLoading(false);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setNewsError(err.message);
+        setNewsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const rawGenre = searchParams.get('genre') || 'all';
   const selectedGenre = genres.includes(rawGenre) ? rawGenre : 'all';
@@ -228,23 +262,71 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
           </div>
         </section>
 
-        {featuredGame && (
-          <section className="mw-featured-box" aria-labelledby="featured-heading">
-            <h2 id="featured-heading" className="mw-box-header">
-              {t('featuredHeading')}
+        <div className={featuredGame ? 'mw-portal-grid' : 'mw-portal-grid mw-portal-grid-single'}>
+          {featuredGame && (
+            <section className="mw-featured-box" aria-labelledby="featured-heading">
+              <h2 id="featured-heading" className="mw-box-header">
+                {t('featuredHeading')}
+              </h2>
+              <div className="mw-featured-body">
+                <h3>
+                  <Link to={`/games/${featuredGame.slug}`}>{featuredGame.title}</Link>
+                  <span className="mw-featured-meta">
+                    {' '}
+                    ({featuredGame.releaseYear}, {featuredGame.developer}, {featuredGame.genre?.name})
+                  </span>
+                </h3>
+                <LeadParagraph game={featuredGame} />
+              </div>
+            </section>
+          )}
+
+          <section className="mw-news-box" aria-labelledby="news-heading">
+            <h2 id="news-heading" className="mw-box-header">
+              {t('inTheNewsHeading')}
             </h2>
-            <div className="mw-featured-body">
-              <h3>
-                <Link to={`/games/${featuredGame.slug}`}>{featuredGame.title}</Link>
-                <span className="mw-featured-meta">
-                  {' '}
-                  ({featuredGame.releaseYear}, {featuredGame.developer}, {featuredGame.genre?.name})
-                </span>
-              </h3>
-              <LeadParagraph game={featuredGame} />
-            </div>
+            {newsLoading ? (
+              <p className="mw-news-empty">{t('loadingCatalog')}</p>
+            ) : newsError ? (
+              <div className="mw-message-box mw-error-box" role="alert">
+                {newsError}
+              </div>
+            ) : newsItems.length === 0 ? (
+              <p className="mw-news-empty">{t('newsEmpty')}</p>
+            ) : (
+              <ul className="mw-news-list">
+                {newsItems.map((item) => {
+                  const catKey = NEWS_CATEGORY_KEY[item.category] || 'newsCategoryIndustry';
+                  const rawDate = item.publishedAt || item.createdAt;
+                  const formattedDate = rawDate
+                    ? new Date(rawDate).toLocaleDateString(language === 'vi' ? 'vi-VN' : 'en-US')
+                    : '';
+
+                  return (
+                    <li key={item._id} className="mw-news-item">
+                      <div className="mw-news-item-header">
+                        <span className={`mw-news-cat mw-news-cat-${item.category || 'industry'}`}>
+                          {t(catKey)}
+                        </span>
+                        {formattedDate && <span className="mw-news-date">{formattedDate}</span>}
+                      </div>
+                      <strong className="mw-news-title">{item.title}</strong>
+                      <p className="mw-news-summary">{item.summary}</p>
+                      {item.relatedGame?.slug && (
+                        <Link
+                          to={`/games/${item.relatedGame.slug}`}
+                          className="mw-news-related"
+                        >
+                          {t('newsRelatedArticle')}: {item.relatedGame.title}
+                        </Link>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </section>
-        )}
+        </div>
 
         <section aria-labelledby="directory-heading">
           <h2 id="directory-heading" className="mw-section-heading">
@@ -656,7 +738,12 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
       />
       <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
-          <span className="mw-tab active">{t('articleTab')}</span>
+          <div className="mw-tabs-group">
+            <span className="mw-tab active">{t('articleTab')}</span>
+            <Link to={`/games/${game.slug}/talk`} className="mw-tab-link">
+              {t('talkTab')}
+            </Link>
+          </div>
           <div className="mw-tabs-group">
             <span className="mw-tab active">{t('readTab')}</span>
             {user && (
@@ -843,6 +930,7 @@ function NotFoundPage({ games, genres }) {
 }
 
 export default function App() {
+  const { aiDrawerOpen, closeAiDrawer } = usePreferences();
   const [games, setGames] = useState([]);
   const [genreRecords, setGenreRecords] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -908,6 +996,10 @@ export default function App() {
           }
         />
         <Route
+          path="/games/:slug/talk"
+          element={<CommunityPage games={games} genres={genres} />}
+        />
+        <Route
           path="/games/:slug"
           element={
             <ArticlePage
@@ -917,6 +1009,7 @@ export default function App() {
             />
           }
         />
+        <Route path="/community" element={<CommunityPage games={games} genres={genres} />} />
         <Route path="/login" element={<LoginPage games={games} genres={genres} />} />
         <Route path="/register" element={<RegisterPage games={games} genres={genres} />} />
         <Route path="/verify-email" element={<VerifyEmailPage games={games} genres={genres} />} />
@@ -942,6 +1035,7 @@ export default function App() {
         />
         <Route path="*" element={<NotFoundPage games={games} genres={genres} />} />
       </Routes>
+      <AiNavigatorDrawer open={aiDrawerOpen} onClose={closeAiDrawer} />
     </div>
   );
 }
