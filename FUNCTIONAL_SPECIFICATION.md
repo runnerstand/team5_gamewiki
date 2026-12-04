@@ -14,7 +14,7 @@ GameVault enforces role-based access control across three roles.
 
 ## 2. MongoDB collections and schemas
 
-The database uses five Mongoose collections connected through `ObjectId` references.
+The database uses seven Mongoose collections connected through `ObjectId` references.
 
 ### 2.1 `users` collection (`User` model)
 
@@ -121,6 +121,38 @@ Stores moderation outcome and account standing alerts for contributors.
 | `createdAt` | `Date` | Auto-generated | Creation timestamp. |
 | `updatedAt` | `Date` | Auto-generated | Last update timestamp. |
 
+### 2.6 `newsitems` collection (`NewsItem` model)
+
+Stores neutral gaming news items displayed in the Main Page **In the news** box and managed by administrators.
+
+| Field | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `_id` | `ObjectId` | Auto-generated | Primary key. |
+| `title` | `String` | Required, trimmed, max 160 chars | Short news headline. |
+| `summary` | `String` | Required, trimmed, max 400 chars | Factual news summary. |
+| `category` | `String` | Enum `["release", "update", "milestone", "industry"]`, default `"industry"` | News category badge. |
+| `relatedGame` | `ObjectId` | Optional, `ref: "Game"`, default `null` | Linked encyclopedia article when applicable. |
+| `author` | `ObjectId` | Required, `ref: "User"` | Administrator who published the item. |
+| `publishedAt` | `Date` | Default `Date.now`, indexed | Publication date used for reverse-chronological ordering. |
+| `createdAt` | `Date` | Auto-generated | Creation timestamp. |
+| `updatedAt` | `Date` | Auto-generated | Update timestamp. |
+
+### 2.7 `discussions` collection (`Discussion` model)
+
+Stores Community Portal topics (`article: null`) and per-article **Talk** page threads (`article: ObjectId`).
+
+| Field | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `_id` | `ObjectId` | Auto-generated | Primary key. |
+| `article` | `ObjectId` | Optional, `ref: "Game"`, default `null`, indexed | Linked article (`null` for Community Portal topics). |
+| `author` | `ObjectId` | Required, `ref: "User"` | Verified contributor who started the thread. |
+| `title` | `String` | Required, trimmed, max 140 chars | Topic heading. |
+| `body` | `String` | Required, trimmed, max 2000 chars | Initial discussion post. |
+| `pinned` | `Boolean` | Default `false` | Admin pin flag sorting important threads to the top. |
+| `replies` | `[Subdocument]` | Each `{ author, body (max 1000), createdAt }` | Embedded chronological replies from verified users. |
+| `createdAt` | `Date` | Auto-generated | Creation timestamp. |
+| `updatedAt` | `Date` | Auto-generated | Update timestamp. |
+
 ## 3. Core feature specifications
 
 ### 3.1 Authentication, email verification, and account protection (`/login`, `/register`, `/verify-email`)
@@ -153,14 +185,17 @@ Stores moderation outcome and account standing alerts for contributors.
 - Selecting two revisions renders `DiffViewer` using `diffLines` from `diff` to show changed infobox metadata rows (including `composer`, `coverImage`, `coverCaption`, and `hasSpoilers`) and line-by-line `+` and `-` diffs.
 - Article authors and admins can click **Revert** on any older `approved` revision (`POST /api/games/:slug/revert/:revisionId`), creating a new approved revision and incrementing `game.version`.
 
-### 3.5 Admin moderation queue, user administration, and genre management (`/admin/review`, `/admin/users`, `/admin/genres`)
+### 3.5 Admin moderation queue, user, archive, news, and genre administration (`/admin/review`, `/admin/users`, `/admin/genres`)
 - `/admin/review` lists `pending` revisions (`GET /api/revisions/pending`) and renders an expandable `DiffViewer` comparing the live article against the proposed snapshot. Moderators choose **Approve and publish** (`POST /api/revisions/:id/approve`) or **Reject with reason** (`POST /api/revisions/:id/reject`), creating a `Notification` for the revision editor.
-- `/admin/users` provides two tabs: **Users** (list sanitized accounts with revision counts, promote/demote role, and suspend/activate status while blocking self-demotion and self-suspension) and **Archived articles** (list archived entries with **Restore** and **Permanently delete**).
+- `/admin/users` provides three tabs: **Users** (list sanitized accounts with revision counts, promote/demote role, and suspend/activate status while blocking self-demotion and self-suspension), **Archived articles** (list archived entries with **Restore** and **Permanently delete**), and **News** (publish or delete items shown in the Main Page **In the news** box).
 - `/admin/genres` provides inline genre creation, renaming, description updates, and deletion. Deleting a genre returns `409` if any game still references it.
 
-### 3.6 Notifications and contributor profiles (`/notifications`, `/users/:username`)
+### 3.6 Notifications, contributor profiles, Talk pages, and AI Navigator (`/notifications`, `/users/:username`, `/community`, `/games/:slug/talk`)
 - `/notifications` displays the latest 30 moderation and account alerts (`GET /api/notifications`) with links to affected articles and revision histories plus **Mark read** and **Mark all read** controls.
 - `/users/:username` displays public contributor details (`username`, `role`, `bio`, `avatarUrl`, `isVerified`, join date), authored article and revision counts, recent edits, and an inline bio/avatar edit form (`PUT /api/users/me`) for the signed-in profile owner.
+- `/community` (**Community Portal**) and `/games/:slug/talk` (**Talk** tab next to **Article**) share `CommunityPage` so readers browse discussions and verified users start topics, post replies, pin threads (admins), or delete their own threads.
+- **Database-Only AI Navigation Assistant** (`AiNavigatorDrawer`, opened via **Ask GameVault** in `Navbar` and `WikiSidebar`) sends questions to `POST /api/ai/ask`. The backend retrieves only non-archived `Game` and `Genre` records from MongoDB, optionally grounds Gemini (`GEMINI_API_KEY`, `GEMINI_MODEL`) strictly on those records with zero web browsing (`mode: "ai-grounded"`), and falls back cleanly to deterministic database search (`mode: "database-local"`) when no key is set or the upstream request fails.
+- The Main Page displays a Wikipedia **In the news** box (`GET /api/news`) alongside **From today's featured article**, seeded with 5 neutral gaming news items linked to catalog articles.
 
 ## 4. REST API routes
 
@@ -196,3 +231,12 @@ Stores moderation outcome and account standing alerts for contributors.
 | `GET` | `/api/revisions/pending` | Admin | Lists all `pending` revisions sorted oldest first for moderation. |
 | `POST` | `/api/revisions/:id/approve` | Admin | Approves a pending revision, applies its snapshot, increments `game.version`, and notifies the editor. |
 | `POST` | `/api/revisions/:id/reject` | Admin | Rejects a pending revision with a required `rejectReason` and notifies the editor. |
+| `POST` | `/api/ai/ask` | Public | Answers navigation questions strictly from MongoDB `Game` and `Genre` records (Gemini grounded when `GEMINI_API_KEY` is configured, deterministic fallback otherwise). |
+| `GET` | `/api/news` | Public | Lists the latest 6 news items populated with `relatedGame` and `author`. |
+| `POST` | `/api/news` | Admin | Publishes a new item for the Main Page **In the news** box. |
+| `DELETE` | `/api/news/:id` | Admin | Deletes a news item by ID. |
+| `GET` | `/api/discussions` | Public | Lists discussions filtered by `?articleSlug=`, `?scope=community`, or recent 50, sorted pinned first then newest. |
+| `POST` | `/api/discussions` | Verified User, Admin | Creates a new Community Portal or article Talk thread. |
+| `POST` | `/api/discussions/:id/replies` | Verified User, Admin | Appends a reply to an existing discussion thread. |
+| `PATCH` | `/api/discussions/:id/pin` | Admin | Toggles a discussion thread's `pinned` state. |
+| `DELETE` | `/api/discussions/:id` | Author, Admin | Deletes a discussion thread (`403` for other users). |
