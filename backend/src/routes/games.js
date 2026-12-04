@@ -4,7 +4,7 @@ import { body, param } from 'express-validator';
 import Game from '../models/Game.js';
 import Genre from '../models/Genre.js';
 import Revision, { pickSnapshot } from '../models/Revision.js';
-import { optionalAuth, requireAuth, requireRole } from '../middleware/auth.js';
+import { optionalAuth, requireAuth, requireRole, requireVerified } from '../middleware/auth.js';
 import { handleValidation } from '../middleware/validate.js';
 import { extractWikiLinks, slugify } from '../utils/wikilinks.js';
 import { applySnapshotToGame, populateGame } from '../utils/articles.js';
@@ -194,6 +194,7 @@ router.get('/:slug', optionalAuth, async (req, res, next) => {
 router.post(
   '/',
   requireAuth,
+  requireVerified,
   [body('slug').optional().isString().trim(), ...ARTICLE_VALIDATORS],
   handleValidation,
   async (req, res, next) => {
@@ -249,6 +250,7 @@ router.post(
 router.put(
   '/:slug',
   requireAuth,
+  requireVerified,
   [
     body('baseVersion')
       .isInt({ min: 1 })

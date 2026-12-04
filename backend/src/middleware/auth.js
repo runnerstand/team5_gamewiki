@@ -1,6 +1,25 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 
+export const USER_SAFE_SELECT =
+  '-password -verificationCodeHash -verificationExpiresAt -failedLoginAttempts -lockUntil';
+
+export function sanitizeUser(user) {
+  if (!user) {
+    return null;
+  }
+  const source = typeof user.toObject === 'function' ? user.toObject() : user;
+  const {
+    password,
+    verificationCodeHash,
+    verificationExpiresAt,
+    failedLoginAttempts,
+    lockUntil,
+    ...safe
+  } = source;
+  return safe;
+}
+
 function getJwtSecret() {
   return process.env.JWT_SECRET || 'replace_with_secret';
 }
@@ -42,13 +61,17 @@ export async function requireAuth(req, res, next) {
 
   let user;
   try {
-    user = await User.findById(payload.sub).select('-password');
+    user = await User.findById(payload.sub).select(USER_SAFE_SELECT);
   } catch (error) {
     return next(error);
   }
 
   if (!user) {
     return res.status(401).json({ status: 'error', message: 'Invalid token' });
+  }
+
+  if (user.status === 'suspended') {
+    return res.status(403).json({ status: 'error', message: 'Account suspended' });
   }
 
   req.user = user;
@@ -67,8 +90,8 @@ export async function optionalAuth(req, res, next) {
   }
 
   try {
-    const user = await User.findById(payload.sub).select('-password');
-    if (user) {
+    const user = await User.findById(payload.sub).select(USER_SAFE_SELECT);
+    if (user && user.status !== 'suspended') {
       req.user = user;
     }
   } catch (error) {
@@ -85,4 +108,14 @@ export function requireRole(...roles) {
     }
     next();
   };
+}
+
+export function requireVerified(req, res, next) {
+  if (!req.user?.isVerified) {
+    return res.status(403).json({
+      status: 'error',
+      message: 'Email verification required before editing',
+    });
+  }
+  next();
 }
