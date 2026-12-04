@@ -6,6 +6,22 @@ import { renderWikiLinksToMarkdown, slugifyHeading } from '../utils/wikilinks.js
 export const SPOILER_HEADING_PATTERN =
   /\b(?:(?:sub)?plots?|(?:back)?stor(?:y|ies|ylines?)|lore|endings?|narratives?|spoilers?)\b/i;
 
+function renderFigureImage({ src, alt }) {
+  return (
+    <figure className="mw-wiki-figure">
+      <img src={src} alt={alt || ''} loading="lazy" />
+      {alt && <figcaption>{alt}</figcaption>}
+    </figure>
+  );
+}
+
+function renderParagraph({ node, children }) {
+  if (node?.children?.length === 1 && node.children[0].tagName === 'img') {
+    return <>{children}</>;
+  }
+  return <p>{children}</p>;
+}
+
 export function splitMarkdownSections(content) {
   const lines = String(content || '').split(/\r?\n/);
   const sections = [];
@@ -84,6 +100,8 @@ export default function WikiMarkdown({
 
   const shieldedComponents = {
     a: ({ children }) => <span>{children}</span>,
+    img: renderFigureImage,
+    p: renderParagraph,
   };
 
   const markdownComponents = {
@@ -109,6 +127,8 @@ export default function WikiMarkdown({
         </Link>
       );
     },
+    img: renderFigureImage,
+    p: renderParagraph,
   };
 
   const sections = splitMarkdownSections(content);

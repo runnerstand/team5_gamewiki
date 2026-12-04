@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import Navbar from './components/Navbar.jsx';
 import WikiMarkdown, { splitMarkdownSections } from './components/WikiMarkdown.jsx';
@@ -22,6 +22,40 @@ const SORT_COMPARATORS = {
   year_asc: (a, b) => a.releaseYear - b.releaseYear || a.title.localeCompare(b.title),
   title_asc: (a, b) => a.title.localeCompare(b.title),
 };
+
+const CREDIT_FILTER_DEFS = [
+  { key: 'developer', label: 'Developer' },
+  { key: 'director', label: 'Director' },
+  { key: 'composer', label: 'Composer' },
+  { key: 'engine', label: 'Engine' },
+  { key: 'platform', label: 'Platform' },
+];
+
+function buildCreditLink(key, value) {
+  return `/?${key}=${encodeURIComponent(value)}&view=timeline`;
+}
+
+function TimelineCoverThumb({ src, alt }) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (!src || failed) {
+    return null;
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      className="mw-timeline-thumb"
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  );
+}
 
 function groupGamesByDecade(entries) {
   const sorted = [...entries].sort(SORT_COMPARATORS.year_asc);
@@ -56,6 +90,10 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
   const rawGenre = searchParams.get('genre') || 'all';
   const selectedGenre = genres.includes(rawGenre) ? rawGenre : 'all';
   const view = searchParams.get('view') === 'timeline' ? 'timeline' : 'index';
+  const activeCreditFilters = CREDIT_FILTER_DEFS.map((def) => ({
+    ...def,
+    value: (searchParams.get(def.key) || '').trim(),
+  })).filter((item) => Boolean(item.value));
   const featuredGame = games.find((g) => g.slug === FEATURED_GAME_SLUG) || games[0];
   const query = search.trim().toLowerCase();
 
@@ -67,17 +105,31 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
         query.length === 0 ||
         game.title.toLowerCase().includes(query) ||
         game.developer.toLowerCase().includes(query);
-      return genreMatch && textMatch;
+      const creditMatch = activeCreditFilters.every(({ key, value }) => {
+        const target = value.toLowerCase();
+        if (key === 'platform') {
+          return (game.platforms || []).some(
+            (platform) => String(platform || '').trim().toLowerCase() === target
+          );
+        }
+        return String(game[key] || '').trim().toLowerCase() === target;
+      });
+      return genreMatch && textMatch && creditMatch;
     })
     .sort(SORT_COMPARATORS[sort]);
 
-  function updateSearchQuery(nextGenre, nextView) {
+  function updateSearchQuery(nextGenre, nextView, nextCreditFilters = activeCreditFilters) {
     const nextParams = {};
     if (nextGenre && nextGenre !== 'all') {
       nextParams.genre = nextGenre;
     }
     if (nextView === 'timeline') {
       nextParams.view = 'timeline';
+    }
+    for (const { key, value } of nextCreditFilters) {
+      if (value) {
+        nextParams[key] = value;
+      }
     }
     setSearchParams(nextParams);
   }
@@ -90,10 +142,14 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
     updateSearchQuery(selectedGenre, nextView);
   }
 
+  function handleClearCreditFilters() {
+    updateSearchQuery(selectedGenre, view, []);
+  }
+
   function handleResetFilters() {
     setSearch('');
     setSort('year_desc');
-    updateSearchQuery('all', view);
+    updateSearchQuery('all', view, []);
   }
 
   if (loading) {
@@ -234,6 +290,23 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
             </div>
           </div>
 
+          {activeCreditFilters.length > 0 && (
+            <div className="mw-credit-filter-banner" role="status">
+              <span>
+                Filtered by{' '}
+                {activeCreditFilters.map((filter, index) => (
+                  <Fragment key={filter.key}>
+                    {index > 0 && ' \u00b7 '}
+                    <strong>{filter.label}</strong>: {filter.value}
+                  </Fragment>
+                ))}
+              </span>
+              <button type="button" className="mw-button" onClick={handleClearCreditFilters}>
+                Clear filter
+              </button>
+            </div>
+          )}
+
           {matchingGames.length === 0 ? (
             <div className="mw-empty-state">
               <p>No encyclopedia articles matched your current search or genre filter.</p>
@@ -265,18 +338,28 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
                         <li key={game.slug} className="mw-timeline-item">
                           <div className="mw-timeline-year">{game.releaseYear}</div>
                           <div className="mw-timeline-card">
-                            <div className="mw-timeline-card-header">
-                              <Link to={`/games/${game.slug}`} className="mw-article-link">
-                                {game.title}
-                              </Link>
-                              {game.genre?.name && (
-                                <span className="mw-timeline-genre-tag">{game.genre.name}</span>
-                              )}
+                            <div className="mw-timeline-card-layout">
+                              <TimelineCoverThumb
+                                src={game.coverImage}
+                                alt={game.coverCaption || game.title}
+                              />
+                              <div className="mw-timeline-card-body">
+                                <div className="mw-timeline-card-header">
+                                  <Link to={`/games/${game.slug}`} className="mw-article-link">
+                                    {game.title}
+                                  </Link>
+                                  {game.genre?.name && (
+                                    <span className="mw-timeline-genre-tag">{game.genre.name}</span>
+                                  )}
+                                </div>
+                                {metaParts.length > 0 && (
+                                  <div className="mw-timeline-meta">
+                                    {metaParts.join(' \u00b7 ')}
+                                  </div>
+                                )}
+                                <p className="mw-entry-excerpt">{game.summary}</p>
+                              </div>
                             </div>
-                            {metaParts.length > 0 && (
-                              <div className="mw-timeline-meta">{metaParts.join(' \u00b7 ')}</div>
-                            )}
-                            <p className="mw-entry-excerpt">{game.summary}</p>
                           </div>
                         </li>
                       );
@@ -348,6 +431,11 @@ function ArticlePage({ games, genres, onArticlesChanged, spoilerFree }) {
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState('');
   const [actionError, setActionError] = useState('');
+  const [coverFailed, setCoverFailed] = useState(false);
+
+  useEffect(() => {
+    setCoverFailed(false);
+  }, [game?.slug, game?.coverImage]);
 
   useEffect(() => {
     let active = true;
@@ -455,16 +543,33 @@ function ArticlePage({ games, genres, onArticlesChanged, spoilerFree }) {
   }
 
   const headings = splitMarkdownSections(game.content).filter((section) => section.heading !== null);
+  const platforms = Array.isArray(game.platforms) ? game.platforms.filter(Boolean) : [];
+  const creditLinkRow = (key, label, value) => ({
+    label,
+    content: value ? <Link to={buildCreditLink(key, value)}>{value}</Link> : null,
+  });
   const infoboxRows = [
-    ['Developer', game.developer],
-    ['Publisher', game.publisher],
-    ['Director', game.director],
-    ['Release', String(game.releaseYear)],
-    ['Genre', game.genre?.name || 'Uncategorized'],
-    ['Platforms', (game.platforms || []).join(', ')],
-    ['Engine', game.engine],
-    ['Mode', game.modes],
-  ].filter(([, value]) => Boolean(value));
+    creditLinkRow('developer', 'Developer', game.developer),
+    { label: 'Publisher', content: game.publisher || null },
+    creditLinkRow('director', 'Director', game.director),
+    creditLinkRow('composer', 'Composer', game.composer),
+    { label: 'Release', content: game.releaseYear ? String(game.releaseYear) : null },
+    { label: 'Genre', content: game.genre?.name || 'Uncategorized' },
+    {
+      label: 'Platforms',
+      content:
+        platforms.length > 0
+          ? platforms.map((platform, index) => (
+              <Fragment key={`${platform}-${index}`}>
+                {index > 0 && ', '}
+                <Link to={buildCreditLink('platform', platform)}>{platform}</Link>
+              </Fragment>
+            ))
+          : null,
+    },
+    creditLinkRow('engine', 'Engine', game.engine),
+    { label: 'Mode', content: game.modes || null },
+  ].filter((row) => Boolean(row.content));
 
   return (
     <div className="mw-frame">
@@ -522,21 +627,32 @@ function ArticlePage({ games, genres, onArticlesChanged, spoilerFree }) {
         <div className="mw-article-body">
           <aside className="wiki-infobox" aria-label={`${game.title} infobox`}>
             <div className="wiki-infobox-title">{game.title}</div>
-            <div className="wiki-infobox-plate">
-              <div className="wiki-plate-inner">
-                <span className="wiki-plate-label">GameVault Archival Record</span>
-                <strong className="wiki-plate-name">{game.title}</strong>
-                <span className="wiki-plate-sub">
-                  {game.developer} ({game.releaseYear})
-                </span>
+            {game.coverImage && !coverFailed ? (
+              <figure className="wiki-infobox-figure">
+                <img
+                  src={game.coverImage}
+                  alt={game.coverCaption || game.title}
+                  onError={() => setCoverFailed(true)}
+                />
+                {game.coverCaption && <figcaption>{game.coverCaption}</figcaption>}
+              </figure>
+            ) : (
+              <div className="wiki-infobox-plate">
+                <div className="wiki-plate-inner">
+                  <span className="wiki-plate-label">GameVault Archival Record</span>
+                  <strong className="wiki-plate-name">{game.title}</strong>
+                  <span className="wiki-plate-sub">
+                    {game.developer} ({game.releaseYear})
+                  </span>
+                </div>
               </div>
-            </div>
+            )}
             <table className="wiki-infobox-table">
               <tbody>
-                {infoboxRows.map(([label, value]) => (
+                {infoboxRows.map(({ label, content }) => (
                   <tr key={label}>
                     <th scope="row">{label}</th>
-                    <td>{value}</td>
+                    <td>{content}</td>
                   </tr>
                 ))}
               </tbody>

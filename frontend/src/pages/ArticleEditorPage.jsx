@@ -11,15 +11,29 @@ const EMPTY_FORM = {
   developer: '',
   publisher: '',
   director: '',
+  composer: '',
   releaseYear: '2024',
   genre: '',
   platforms: '',
   engine: '',
   modes: '',
+  coverImage: '',
+  coverCaption: '',
   summary: '',
   content: '',
   editSummary: '',
 };
+
+function isValidHttpUrl(value) {
+  const trimmed = String(value || '').trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
 function mapGameToForm(game) {
   return {
@@ -28,11 +42,14 @@ function mapGameToForm(game) {
     developer: game.developer || '',
     publisher: game.publisher || '',
     director: game.director || '',
+    composer: game.composer || '',
     releaseYear: String(game.releaseYear || ''),
     genre: game.genre?._id || '',
     platforms: Array.isArray(game.platforms) ? game.platforms.join(', ') : '',
     engine: game.engine || '',
     modes: game.modes || '',
+    coverImage: game.coverImage || '',
+    coverCaption: game.coverCaption || '',
     summary: game.summary || '',
     content: game.content || '',
     editSummary: '',
@@ -47,6 +64,12 @@ function validateForm(form, isEdit) {
     return 'Release year must be an integer between 1950 and 2100.';
   }
   if (!form.genre) return 'Genre is required.';
+  if (form.coverImage.trim() && !isValidHttpUrl(form.coverImage)) {
+    return 'Cover image must be a valid http:// or https:// URL.';
+  }
+  if (form.coverCaption.trim().length > 200) {
+    return 'Cover caption must be at most 200 characters.';
+  }
   const summaryLen = form.summary.trim().length;
   if (summaryLen === 0 || summaryLen > 500) {
     return 'Summary is required and must be at most 500 characters.';
@@ -79,6 +102,11 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [conflict, setConflict] = useState(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
+
+  useEffect(() => {
+    setPreviewFailed(false);
+  }, [form.coverImage]);
 
   useEffect(() => {
     if (authLoading || !user) {
@@ -168,6 +196,7 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
       developer: form.developer.trim(),
       publisher: form.publisher.trim(),
       director: form.director.trim(),
+      composer: form.composer.trim(),
       releaseYear: Number(form.releaseYear),
       genre: form.genre,
       platforms: form.platforms
@@ -176,6 +205,8 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
         .filter(Boolean),
       engine: form.engine.trim(),
       modes: form.modes.trim(),
+      coverImage: form.coverImage.trim(),
+      coverCaption: form.coverCaption.trim(),
       summary: form.summary.trim(),
       content: form.content,
     };
@@ -266,6 +297,9 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
       </div>
     );
   }
+
+  const trimmedCoverImage = form.coverImage.trim();
+  const hasValidCoverUrl = isValidHttpUrl(trimmedCoverImage);
 
   return (
     <div className="mw-frame">
@@ -443,6 +477,16 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
                   </div>
 
                   <div className="mw-form-field">
+                    <label htmlFor="ed-composer">Composer</label>
+                    <input
+                      id="ed-composer"
+                      type="text"
+                      value={form.composer}
+                      onChange={updateField('composer')}
+                    />
+                  </div>
+
+                  <div className="mw-form-field">
                     <label htmlFor="ed-year">Release year *</label>
                     <input
                       id="ed-year"
@@ -497,7 +541,51 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
                       placeholder="Single-player, multiplayer"
                     />
                   </div>
+
+                  <div className="mw-form-field">
+                    <label htmlFor="ed-cover-image">Cover image URL</label>
+                    <input
+                      id="ed-cover-image"
+                      type="url"
+                      value={form.coverImage}
+                      onChange={updateField('coverImage')}
+                      placeholder="https://..."
+                    />
+                  </div>
+
+                  <div className="mw-form-field">
+                    <label htmlFor="ed-cover-caption">Cover caption</label>
+                    <input
+                      id="ed-cover-caption"
+                      type="text"
+                      maxLength={200}
+                      value={form.coverCaption}
+                      onChange={updateField('coverCaption')}
+                      placeholder="e.g. North American cover art"
+                    />
+                  </div>
                 </div>
+
+                {hasValidCoverUrl && (
+                  <div className="mw-cover-preview">
+                    {previewFailed ? (
+                      <p className="mw-cover-preview-error">
+                        Could not load cover image preview from that URL.
+                      </p>
+                    ) : (
+                      <figure className="mw-cover-preview-figure">
+                        <img
+                          src={trimmedCoverImage}
+                          alt={form.coverCaption.trim() || form.title.trim() || 'Cover preview'}
+                          onError={() => setPreviewFailed(true)}
+                        />
+                        {form.coverCaption.trim() && (
+                          <figcaption>{form.coverCaption.trim()}</figcaption>
+                        )}
+                      </figure>
+                    )}
+                  </div>
+                )}
 
                 <div className="mw-form-field">
                   <label htmlFor="ed-summary">Lead summary * (max 500 characters)</label>
@@ -513,6 +601,11 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
 
               <fieldset className="mw-fieldset">
                 <legend>Article body (Markdown and [[Wikilinks]])</legend>
+                <p className="mw-editor-hint">
+                  Embed captioned images with <code>![Caption](https://...)</code>. Maintain a
+                  neutral, factual encyclopedic tone with no gameplay walkthroughs or strategy
+                  guides.
+                </p>
                 <div className="mw-editor-tabs">
                   <button
                     type="button"
