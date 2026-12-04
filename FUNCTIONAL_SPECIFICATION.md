@@ -8,7 +8,7 @@ GameVault enforces role-based access control across three roles.
 
 | Role | Description | Permitted actions |
 | :--- | :--- | :--- |
-| **Guest** | Unauthenticated visitor | Browse and filter the encyclopedia index, read articles and infoboxes, view revision history and line diffs, and create an account or log in. |
+| **Guest** | Unauthenticated visitor | Browse and filter the encyclopedia index, switch to the Evolution timeline, read articles with Spoiler-free mode, inspect infoboxes, view revision history and line diffs, and create an account or log in. |
 | **User** | Registered community member (`role: "user"`) | Perform all Guest actions, create new game articles (`/games/new`), submit edits to the pending moderation queue (`202`), and revert articles where they are the `author` to any older `approved` revision. |
 | **Admin** | Platform moderator (`role: "admin"`) | Perform all User actions, publish edits directly (`200`), approve or reject pending revisions (`/admin/review`), revert any article to an older `approved` revision, soft-archive and restore articles, and manage genres (`/admin/genres`). |
 
@@ -102,7 +102,9 @@ Stores full historical snapshots of every article creation, direct admin edit, p
 
 ### 3.2 MediaWiki catalog, theme, and article reader (`/`, `/games/:slug`)
 - The main portal (`/`) supports search by `title` or `developer`, genre filtering via `?genre=` synced with the left sidebar, and sorting (`year_desc`, `year_asc`, `title_asc`).
+- The **Evolution timeline** view (`/?view=timeline`) displays matching games in a vertical timeline sorted by `releaseYear` ascending and grouped by decade (such as `1990s` and `2020s`). The sort selector locks to `year_asc` in this view. Switching between **Index** and **Evolution timeline** keeps the active `?genre=` filter, and filtering by a genre shows a **History & evolution of `<genre>`** callout with that genre's `description` from `GET /api/genres`.
 - Dark and light MediaWiki palettes toggle from the header and persist in `localStorage`.
+- The **Spoiler-free** toggle in `Navbar` defaults to enabled and saves `gamevault-spoiler-free` in `localStorage`. When enabled, `WikiMarkdown` splits article Markdown on `## ` headings outside fenced code blocks and keeps each heading visible for table of contents anchors. It blurs non-empty section bodies whose headings match `SPOILER_HEADING_PATTERN` (`/\b(?:(?:sub)?plots?|(?:back)?stor(?:y|ies|ylines?)|lore|endings?|narratives?|spoilers?)\b/i`) until the reader reveals a section. Navigating to another article or toggling spoiler-free mode resets revealed sections, and article editor previews always render unblurred.
 - Article pages (`/games/:slug`) render Markdown content next to the right-floated infobox, a generated table of contents, and **What links here** backlinks in the sidebar and footer. Admins also see **Archive** and **Restore** controls.
 - Articles must maintain a neutral, factual encyclopedic tone with no gameplay walkthroughs or strategy guides.
 - Existing `[[Target Title]]` and `[[Target Title|Label]]` links render in blue. Missing targets render as red links (`#ba0000`) that route logged-in contributors to `/games/new?title=<TargetTitle>`.
