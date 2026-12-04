@@ -9,15 +9,21 @@ Read [FUNCTIONAL_SPECIFICATION.md](./FUNCTIONAL_SPECIFICATION.md) for the role m
 The application uses these core packages across the client, server, and database layers:
 
 - **Frontend:** React 18, Vite, React Router (`react-router-dom`), `react-markdown`, `diff`, and plain JavaScript (ES Modules).
-- **Backend:** Node.js, Express, Mongoose, `bcrypt`, `jsonwebtoken`, `express-validator`, `cors`, `dotenv`, and plain JavaScript (`"type": "module"`).
-- **Database:** MongoDB storing `users`, `genres`, `games`, and `revisions` collections connected by `ObjectId` references.
+- **Backend:** Node.js, Express, Mongoose, `bcrypt`, `jsonwebtoken`, `express-validator`, `nodemailer`, `cors`, `dotenv`, and plain JavaScript (`"type": "module"`).
+- **Database:** MongoDB storing `users`, `genres`, `games`, `revisions`, and `notifications` collections connected by `ObjectId` references.
 
 ## Features
 
 GameVault supports these encyclopedia and moderation workflows:
 
-- **Role-based authentication:** Registration, login, and session verification use JWT across `Guest`, `User`, and `Admin` roles.
-- **Catalog search, filtering, and sorting:** Visitors filter games by title or developer keyword, filter by genre, and sort by release year or title.
+- **Hardened authentication and email verification:** Registration issues a 6-digit OTP (delivered via SMTP or console fallback in development), login enforces a 15-minute lockout after 5 failed attempts, and suspended accounts are blocked (`403`).
+- **Notifications and contributor profiles:** Moderation approvals, rejections, and account status updates populate `/notifications`, and public `/users/:username` pages display contributor stats, bio, avatar, and recent edits.
+- **Admin user and archive controls:** Administrators promote, demote, suspend, or reactivate users and restore or permanently delete archived articles from `/admin/users`.
+- **Catalog search, filtering, and sorting:** Visitors filter games by title or developer keyword, filter by genre or credit, and sort by release year or title.
+- **Evolution timeline:** The `/?view=timeline` toggle arranges matching games chronologically by decade with cover thumbnails and a **History & evolution** callout when a genre is selected.
+- **Spoiler-free mode:** A header toggle persisted in `localStorage` blurs plot, story, lore, and ending sections until revealed individually while keeping table of contents headings visible.
+- **Cover art and captioned figures:** Articles display verified infobox cover art with a text-plate fallback and render inline Markdown images in bordered Wikipedia figure frames.
+- **Clickable Infobox credits:** Selecting a game's developer, director, composer, engine, or platform opens the timeline filtered to matching entries.
 - **Light and dark MediaWiki themes:** Readers switch between light and dark palettes from the header, and the choice persists in `localStorage`.
 - **Revision history and line diffs:** The `/games/:slug/history` page lists every snapshot, compares any two revisions line by line, and lets authors or admins revert to older approved versions.
 - **Moderation queue:** Edits from regular users enter `/admin/review` (`202 Accepted`) for admin approval or rejection with a required reason, whereas admin edits publish directly (`200 OK`).
@@ -43,6 +49,7 @@ GameVault/
 │       ├── models/
 │       │   ├── Game.js
 │       │   ├── Genre.js
+│       │   ├── Notification.js
 │       │   ├── Revision.js
 │       │   ├── User.js
 │       │   └── snapshot.js
@@ -50,9 +57,12 @@ GameVault/
 │       │   ├── auth.js
 │       │   ├── games.js
 │       │   ├── genres.js
-│       │   └── revisions.js
+│       │   ├── notifications.js
+│       │   ├── revisions.js
+│       │   └── users.js
 │       ├── utils/
 │       │   ├── articles.js
+│       │   ├── mailer.js
 │       │   └── wikilinks.js
 │       ├── seed.js
 │       └── server.js
@@ -75,7 +85,9 @@ GameVault/
         │   ├── AdminPages.jsx
         │   ├── ArticleEditorPage.jsx
         │   ├── ArticleHistoryPage.jsx
-        │   └── AuthPages.jsx
+        │   ├── AuthPages.jsx
+        │   ├── NotificationsPage.jsx
+        │   └── UserProfilePage.jsx
         ├── utils/
         │   └── wikilinks.js
         ├── App.jsx
@@ -100,7 +112,7 @@ npm run seed
 npm run dev
 ```
 
-Update `MONGODB_URI` and `JWT_SECRET` in `backend/.env` before running `npm run seed` if you connect to MongoDB Atlas. The API server listens on `http://localhost:5000`.
+Update `MONGODB_URI` and `JWT_SECRET` in `backend/.env` before running `npm run seed` if you connect to MongoDB Atlas. Optional SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) enable real verification emails via Nodemailer; leaving them blank logs 6-digit verification codes to the backend console and displays a development preview banner on `/verify-email`. The API server listens on `http://localhost:5000`.
 
 ### 2. Configure and start the frontend
 
@@ -124,7 +136,7 @@ npm run build
 
 ## Seeded demo accounts
 
-Running `npm run seed` populates 6 genres, 8 games, 9 approved revisions, 1 pending revision on Hades, and 3 demo accounts:
+Running `npm run seed` populates 9 genres, 18 games, 19 approved revisions, 1 pending revision, and 3 demo accounts:
 
 | Role | Email | Password |
 | :--- | :--- | :--- |

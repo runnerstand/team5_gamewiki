@@ -8,17 +8,17 @@ GameVault enforces role-based access control across three roles.
 
 | Role | Description | Permitted actions |
 | :--- | :--- | :--- |
-| **Guest** | Unauthenticated visitor | Browse and filter the encyclopedia index, switch to the Evolution timeline, read articles with Spoiler-free mode, inspect infoboxes, view revision history and line diffs, and create an account or log in. |
-| **User** | Registered community member (`role: "user"`) | Perform all Guest actions, create new game articles (`/games/new`), submit edits to the pending moderation queue (`202`), and revert articles where they are the `author` to any older `approved` revision. |
-| **Admin** | Platform moderator (`role: "admin"`) | Perform all User actions, publish edits directly (`200`), approve or reject pending revisions (`/admin/review`), revert any article to an older `approved` revision, soft-archive and restore articles, and manage genres (`/admin/genres`). |
+| **Guest** | Unauthenticated visitor | Browse and filter the encyclopedia index, switch to the Evolution timeline, read articles with Spoiler-free mode, inspect infoboxes, view revision history and line diffs, view public contributor profiles (`/users/:username`), and create an account or log in. |
+| **User** | Registered community member (`role: "user"`) | Perform all Guest actions, verify email via 6-digit OTP (`/verify-email`), read notifications (`/notifications`), edit own profile bio and avatar (`PUT /api/users/me`), create new game articles (`/games/new`), submit edits to the pending moderation queue (`202`) once verified, and revert articles where they are the `author` to any older `approved` revision. |
+| **Admin** | Platform moderator (`role: "admin"`) | Perform all User actions, publish edits directly (`200`), approve or reject pending revisions (`/admin/review`), revert any article to an older `approved` revision, soft-archive, restore, and permanently delete archived articles, manage user roles and status (`/admin/users`), and manage genres (`/admin/genres`). |
 
 ## 2. MongoDB collections and schemas
 
-The database uses four Mongoose collections connected through `ObjectId` references.
+The database uses five Mongoose collections connected through `ObjectId` references.
 
 ### 2.1 `users` collection (`User` model)
 
-Stores account credentials, profile details, and authorization roles.
+Stores account credentials, email verification state, lockout counters, profile details, and authorization roles.
 
 | Field | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
@@ -27,6 +27,14 @@ Stores account credentials, profile details, and authorization roles.
 | `email` | `String` | Required, unique, lowercase, trimmed | Login identifier. |
 | `password` | `String` | Required, hashed with `bcrypt` | Encrypted password digest. |
 | `role` | `String` | Enum `["user", "admin"]`, default `"user"` | Authorization tier. |
+| `status` | `String` | Enum `["active", "suspended"]`, default `"active"`, indexed | Account standing (`suspended` blocks login and JWT access with `403`). |
+| `isVerified` | `Boolean` | Default `false` | Email verification status required before creating or editing articles. |
+| `verificationCodeHash` | `String` | Default `""` | `bcrypt` hash of the active 6-digit OTP (stripped from API responses). |
+| `verificationExpiresAt` | `Date` | Optional, default `null` | Expiration timestamp for the active OTP (10 minutes). |
+| `lastVerificationSentAt` | `Date` | Optional, default `null` | Timestamp enforcing the 60-second resend cooldown. |
+| `failedLoginAttempts` | `Number` | Default `0` | Consecutive failed password counter (stripped from API responses). |
+| `lockUntil` | `Date` | Optional, default `null` | Temporary login lockout expiry (+15 minutes after 5 failed attempts). |
+| `lastLoginAt` | `Date` | Optional, default `null` | Timestamp of the most recent successful login. |
 | `avatarUrl` | `String` | Optional, default `""` | Profile avatar image URL. |
 | `bio` | `String` | Optional, default `""`, max 300 chars | Short contributor bio. |
 | `createdAt` | `Date` | Auto-generated | Account creation timestamp. |
@@ -95,12 +103,30 @@ Stores full historical snapshots of every article creation, direct admin edit, p
 | `createdAt` | `Date` | Auto-generated | Submission timestamp. |
 | `updatedAt` | `Date` | Auto-generated | Review decision timestamp. |
 
+### 2.5 `notifications` collection (`Notification` model)
+
+Stores moderation outcome and account standing alerts for contributors.
+
+| Field | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `_id` | `ObjectId` | Auto-generated | Primary key. |
+| `recipient` | `ObjectId` | Required, `ref: "User"`, indexed | Target contributor account. |
+| `type` | `String` | Enum `["revision_approved", "revision_rejected", "account_status"]`, required | Event category. |
+| `articleSlug` | `String` | Optional, default `""` | Linked article slug when applicable. |
+| `articleTitle` | `String` | Optional, default `""` | Display title of the linked article. |
+| `revisionNumber` | `Number` | Optional, default `null` | Affected revision number. |
+| `message` | `String` | Required, max 400 chars | Human-readable notification text. |
+| `read` | `Boolean` | Default `false`, indexed | Read state toggled individually or in bulk. |
+| `createdAt` | `Date` | Auto-generated | Creation timestamp. |
+| `updatedAt` | `Date` | Auto-generated | Last update timestamp. |
+
 ## 3. Core feature specifications
 
-### 3.1 Authentication and authorization (`/login`, `/register`)
-- Registration (`POST /api/auth/register`) validates `username` (3 to 30 chars), `email` (lowercased and trimmed), and `password` (minimum 6 chars). It hashes passwords with `bcrypt`, returns `409` on duplicate accounts, and issues a signed JWT.
-- Login (`POST /api/auth/login`) verifies credentials via `bcrypt.compare` and returns `{ token, user }`.
-- Frontend `AuthContext` validates persisted tokens on startup via `GET /api/auth/me` and populates the Wikipedia personal toolbar in the header.
+### 3.1 Authentication, email verification, and account protection (`/login`, `/register`, `/verify-email`)
+- Registration (`POST /api/auth/register`) validates `username` (3 to 30 chars), `email` (lowercased and trimmed), and `password` (minimum 6 chars). It hashes passwords with `bcrypt`, returns `409` on duplicate accounts, generates a 6-digit OTP (`crypto.randomInt`) hashed with `bcrypt` and expiring in 10 minutes, dispatches it via `nodemailer` SMTP or console fallback (`mailer.js`), and returns `{ token, user, verificationRequired: true }` (plus `devPreviewCode` in non-production console mode).
+- Email verification (`POST /api/auth/verify-email`) validates the 6-digit code and marks `isVerified: true`. `POST /api/auth/resend-code` enforces a 60-second cooldown (`429`). Unverified accounts see a header notice linking to `/verify-email` and receive `403` from `requireVerified` on article create/edit routes.
+- Login (`POST /api/auth/login`) rejects suspended accounts (`403`), blocks locked accounts when `lockUntil > Date.now()` (`429`), increments `failedLoginAttempts` on invalid passwords and sets a 15-minute lockout after 5 failures, and resets counters while recording `lastLoginAt` on success.
+- `requireAuth` strips sensitive fields (`password`, `verificationCodeHash`, `verificationExpiresAt`, `failedLoginAttempts`, `lockUntil`) and rejects `suspended` users with `403`. Frontend `AuthContext` validates persisted tokens on startup via `GET /api/auth/me` and loads unread notification counts.
 
 ### 3.2 MediaWiki catalog, theme, and article reader (`/`, `/games/:slug`)
 - The main portal (`/`) supports search by `title` or `developer`, genre filtering via `?genre=` synced with the left sidebar, credit filtering via `?developer=`, `?director=`, `?composer=`, `?engine=`, and `?platform=`, and sorting (`year_desc`, `year_asc`, `title_asc`). When a credit filter is active, a MediaWiki banner names the active filter and provides a **Clear filter** action.
@@ -125,30 +151,46 @@ Stores full historical snapshots of every article creation, direct admin edit, p
 - Selecting two revisions renders `DiffViewer` using `diffLines` from `diff` to show changed infobox metadata rows (including `composer`, `coverImage`, and `coverCaption`) and line-by-line `+` and `-` diffs.
 - Article authors and admins can click **Revert** on any older `approved` revision (`POST /api/games/:slug/revert/:revisionId`), creating a new approved revision and incrementing `game.version`.
 
-### 3.5 Admin moderation queue and genre management (`/admin/review`, `/admin/genres`)
-- `/admin/review` lists `pending` revisions (`GET /api/revisions/pending`) and renders an expandable `DiffViewer` comparing the live article against the proposed snapshot. Moderators choose **Approve and publish** (`POST /api/revisions/:id/approve`) or **Reject with reason** (`POST /api/revisions/:id/reject`).
+### 3.5 Admin moderation queue, user administration, and genre management (`/admin/review`, `/admin/users`, `/admin/genres`)
+- `/admin/review` lists `pending` revisions (`GET /api/revisions/pending`) and renders an expandable `DiffViewer` comparing the live article against the proposed snapshot. Moderators choose **Approve and publish** (`POST /api/revisions/:id/approve`) or **Reject with reason** (`POST /api/revisions/:id/reject`), creating a `Notification` for the revision editor.
+- `/admin/users` provides two tabs: **Users** (list sanitized accounts with revision counts, promote/demote role, and suspend/activate status while blocking self-demotion and self-suspension) and **Archived articles** (list archived entries with **Restore** and **Permanently delete**).
 - `/admin/genres` provides inline genre creation, renaming, description updates, and deletion. Deleting a genre returns `409` if any game still references it.
+
+### 3.6 Notifications and contributor profiles (`/notifications`, `/users/:username`)
+- `/notifications` displays the latest 30 moderation and account alerts (`GET /api/notifications`) with links to affected articles and revision histories plus **Mark read** and **Mark all read** controls.
+- `/users/:username` displays public contributor details (`username`, `role`, `bio`, `avatarUrl`, `isVerified`, join date), authored article and revision counts, recent edits, and an inline bio/avatar edit form (`PUT /api/users/me`) for the signed-in profile owner.
 
 ## 4. REST API routes
 
 | Method | Endpoint | Access | Purpose |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/health` | Public | Returns service status and Mongoose `dbState`. |
-| `POST` | `/api/auth/register` | Public | Creates a new `user` account and returns `{ token, user }`. |
-| `POST` | `/api/auth/login` | Public | Authenticates credentials and returns `{ token, user }`. |
-| `GET` | `/api/auth/me` | User, Admin | Returns the authenticated user profile without `password`. |
+| `POST` | `/api/auth/register` | Public | Creates an unverified `user` account, sends a 6-digit OTP, and returns `{ token, user, verificationRequired }`. |
+| `POST` | `/api/auth/verify-email` | User, Admin | Verifies the 6-digit OTP and marks the account `isVerified: true`. |
+| `POST` | `/api/auth/resend-code` | User, Admin | Issues a new 6-digit OTP after the 60-second cooldown (`429` if too soon). |
+| `POST` | `/api/auth/login` | Public | Enforces suspension (`403`) and 5-attempt lockout (`429`), authenticates credentials, and returns `{ token, user }`. |
+| `GET` | `/api/auth/me` | User, Admin | Returns the sanitized authenticated user profile. |
+| `GET` | `/api/notifications` | User, Admin | Lists latest 30 notifications and `unreadCount` for the current user. |
+| `POST` | `/api/notifications/:id/read` | User, Admin | Marks a single notification as read. |
+| `POST` | `/api/notifications/read-all` | User, Admin | Marks all notifications for the current user as read. |
+| `GET` | `/api/users` | Admin | Lists all sanitized accounts sorted newest first with revision counts. |
+| `PUT` | `/api/users/me` | User, Admin | Updates the signed-in user's `bio` and optional `avatarUrl`. |
+| `PATCH` | `/api/users/:id/role` | Admin | Updates a user's role (`user` or `admin`), rejecting self-demotion (`400`). |
+| `PATCH` | `/api/users/:id/status` | Admin | Updates a user's status (`active` or `suspended`), rejecting self-suspension (`400`) and sending a notification. |
+| `GET` | `/api/users/:username` | Public | Returns a public contributor profile, revision statistics, and recent edits. |
 | `GET` | `/api/genres` | Public | Lists all genres sorted by name. |
 | `POST` | `/api/genres` | Admin | Creates a genre with unique name and slug. |
 | `PUT` | `/api/genres/:id` | Admin | Updates a genre name, slug, or description. |
 | `DELETE` | `/api/genres/:id` | Admin | Deletes a genre if no games reference it (`409` if in use). |
 | `GET` | `/api/games` | Public | Lists non-archived games (or all when admin passes `?includeArchived=true`) with `search`, `genre`, `developer`, `director`, `composer`, `engine`, `platform`, and `sort`. |
 | `GET` | `/api/games/:slug` | Public | Fetches a single game with populated `genre`, `author`, `currentRevision`, `backlinks`, and `pendingCount`. |
-| `POST` | `/api/games` | User, Admin | Creates a new article (`version: 1`) and approved Revision `#1`. |
-| `PUT` | `/api/games/:slug` | User, Admin | Checks `baseVersion` (`409` on conflict); applies live (`200`) for admins or queues pending revision (`202`) for users. |
+| `POST` | `/api/games` | Verified User, Admin | Creates a new article (`version: 1`) and approved Revision `#1`. |
+| `PUT` | `/api/games/:slug` | Verified User, Admin | Checks `baseVersion` (`409` on conflict); applies live (`200`) for admins or queues pending revision (`202`) for users. |
 | `GET` | `/api/games/:slug/revisions` | Public | Lists all revisions for an article sorted newest first. |
 | `POST` | `/api/games/:slug/revert/:revisionId` | Author, Admin | Copies an older `approved` revision into a new approved revision and updates the live game. |
 | `DELETE` | `/api/games/:slug` | Admin | Soft-archives an article (`archived: true`). |
+| `DELETE` | `/api/games/:slug/permanent` | Admin | Permanently deletes an already archived article and its revisions (`409` if still active). |
 | `POST` | `/api/games/:slug/restore` | Admin | Restores a soft-archived article (`archived: false`). |
 | `GET` | `/api/revisions/pending` | Admin | Lists all `pending` revisions sorted oldest first for moderation. |
-| `POST` | `/api/revisions/:id/approve` | Admin | Approves a pending revision, applies its snapshot, and increments `game.version`. |
-| `POST` | `/api/revisions/:id/reject` | Admin | Rejects a pending revision with a required `rejectReason`. |
+| `POST` | `/api/revisions/:id/approve` | Admin | Approves a pending revision, applies its snapshot, increments `game.version`, and notifies the editor. |
+| `POST` | `/api/revisions/:id/reject` | Admin | Rejects a pending revision with a required `rejectReason` and notifies the editor. |
