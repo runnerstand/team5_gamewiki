@@ -60,6 +60,7 @@ const GAME_DATA = [
     engine: 'Custom NES assembly',
     modes: 'Single-player, multiplayer',
     rating: 9.4,
+    hasSpoilers: false,
     coverImage: 'https://upload.wikimedia.org/wikipedia/en/0/03/Super_Mario_Bros._box.png',
     coverCaption: 'North American NES box art for Super Mario Bros.',
     summary: 'Super Mario Bros. is a 1985 platform game developed and published by Nintendo for the Nintendo Entertainment System. Directed by Shigeru Miyamoto with music composed by Koji Kondo, it follows Mario and Luigi across the Mushroom Kingdom to rescue Princess Toadstool from Bowser.',
@@ -89,6 +90,7 @@ Designed by Shigeru Miyamoto and Takashi Tezuka as a cartridge flagship for the 
     engine: 'id Tech 1',
     modes: 'Single-player, multiplayer',
     rating: 9.4,
+    hasSpoilers: false,
     coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2280/header.jpg',
     coverCaption: 'Promotional key art for Doom',
     summary: 'Doom is a 1993 first-person shooter developed and published by id Software. Directed by John Romero and powered by the id Tech 1 engine, the game casts an unnamed space marine fighting through demonic forces across the moons of Mars and Hell.',
@@ -118,6 +120,7 @@ Engineered by John Carmack using binary space partitioning and distributed initi
     engine: 'Custom SNES engine',
     modes: 'Single-player',
     rating: 9.5,
+    hasSpoilers: false,
     coverImage: 'https://upload.wikimedia.org/wikipedia/en/e/e4/Smetroidbox.jpg',
     coverCaption: 'North American SNES box art for Super Metroid',
     summary: 'Super Metroid is a 1994 action-adventure game developed by Nintendo R&D1 and published by Nintendo for the Super Nintendo Entertainment System. Directed by Yoshio Sakamoto, it follows bounty hunter Samus Aran exploring the interconnected caverns of planet Zebes to recover an infant Metroid from Space Pirates.',
@@ -147,6 +150,7 @@ Built on a 24-megabit SNES cartridge by Nintendo R&D1 and Intelligent Systems, S
     engine: 'GoldSrc',
     modes: 'Single-player, multiplayer',
     rating: 9.5,
+    hasSpoilers: true,
     coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/70/header.jpg',
     coverCaption: 'Official Steam header artwork for Half-Life',
     summary: 'Half-Life is a 1998 first-person shooter developed by Valve and published by Sierra Studios. Following theoretical physicist Gordon Freeman after an experiment triggers an alien invasion inside the Black Mesa Research Facility, it replaced external cutscenes with uninterrupted first-person scripted sequences.',
@@ -178,6 +182,7 @@ Valve's debut release heavily modified id Software's Quake engine into GoldSrc, 
     engine: 'Blizzard North custom engine',
     modes: 'Single-player, multiplayer',
     rating: 9.3,
+    hasSpoilers: false,
     coverImage: 'https://upload.wikimedia.org/wikipedia/en/d/d5/Diablo_II_Coverart.png',
     coverCaption: 'Retail cover art for Diablo II',
     summary: 'Diablo II is a 2000 action role-playing game developed by Blizzard North and published by Blizzard Entertainment. Directed by David Brevik, the game follows a band of heroes pursuing the Dark Wanderer across four acts of Sanctuary to stop the Prime Evils from corrupting the mortal realm.',
@@ -207,6 +212,7 @@ Blizzard North expanded on the real-time hack-and-slash loop of its 1996 predece
     engine: 'Capcom proprietary engine',
     modes: 'Single-player',
     rating: 9.6,
+    hasSpoilers: true,
     coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/254700/header.jpg',
     coverCaption: 'Official Steam header artwork for Resident Evil 4 (2005)',
     summary: "Resident Evil 4 is a 2005 survival horror third-person shooter developed by Capcom Production Studio 4 and directed by Shinji Mikami. Government agent Leon S. Kennedy travels to a secluded rural region of Spain to rescue the U.S. President's daughter from a cult wielding parasitic organisms.",
@@ -236,22 +242,51 @@ After scrapping multiple early builds—one of which evolved into Devil May Cry�
     engine: 'Source',
     modes: 'Single-player, cooperative multiplayer',
     rating: 9.5,
+    hasSpoilers: true,
     coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/620/header.jpg',
     coverCaption: 'Official Steam header artwork for Portal 2',
     summary: 'Portal 2 is a 2011 puzzle-platform game developed and published by Valve. Set in the dilapidated Aperture Science Enrichment Center after the events of the 2007 original, the game tasks players with solving spatial physics puzzles using a handheld device that links two surfaces with inter-dimensional portals.',
     content: `## Gameplay
 
-Played from a first-person perspective, Portal 2 requires players to navigate test chambers using the Aperture Science Handheld Portal Device, which fires blue and orange oval portals onto flat surfaces coated with lunar conversion gel. Momentum is conserved between portals, and new mechanics add Thermal Discouragement Beams, Hard Light Bridges, Aerial Faith Plates, Excursion Funnels, and three colored Mobility Gels.
+### Portal physics and test elements
+
+Played from a first-person perspective, Portal 2 centers on solving spatial physics puzzles inside enclosed test chambers using the Aperture Science Handheld Portal Device, commonly called the portal gun. Firing blue and orange oval portals onto flat surfaces coated with lunar-dust conversion panels creates visual and physical links across separated spaces while conserving linear momentum—a principle used to launch objects and the player character across chasms.
+
+Building upon the weighted cubes, buttons, and energy turrets of the 2007 original, Portal 2 introduces Thermal Discouragement Beams redirected by reflection cubes, Hard Light Bridges, catapulting Aerial Faith Plates, tractor-like Excursion Funnels, and three fluid Mobility Gels: blue Repulsion Gel for high bouncing, orange Propulsion Gel for rapid acceleration, and white Conversion Gel that enables portal placement on non-conductive surfaces.
 
 ![Spatial portal test chamber inside the Aperture Science Enrichment Center in Portal 2](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/620/ss_f3f6787d74739d3b2ec8a484b5c994b3d31ef325.600x338.jpg?t=1790187113)
 
+### Cooperative campaign
+
+Alongside the single-player story, Portal 2 features a dedicated two-player cooperative campaign starring testing robots Atlas and P-Body, playable via split-screen or online multiplayer. Each robot operates an independent pair of portals, enabling four-portal puzzle sequences coordinated through an in-world ping pointer, countdown timer, and picture-in-picture camera view.
+
+Following launch, Valve expanded the game's puzzle ecosystem with the free Peer Review cooperative course and the Perpetual Testing Initiative update, which added an integrated in-game chamber editor linked directly to Steam Workshop community sharing.
+
 ## Setting and plot
 
-Set within the shared science-fiction universe of [[Half-Life]], protagonist Chell awakens from extended stasis in an overgrown Aperture Science facility, guided by a personality core named Wheatley. While attempting to escape, the pair reactivate GLaDOS. After Wheatley seizes control of the facility mainframe and banishes Chell and GLaDOS into the mid-20th-century salt mines below, Chell uncovers recordings from Aperture founder Cave Johnson and his assistant Caroline.
+### Awakening and Aperture Science
+
+Set within the shared science-fiction universe of [[Half-Life]], the single-player campaign follows silent test subject Chell awakening from centuries of suspended animation inside a decaying, plant-overgrown Aperture Science Enrichment Center. Assisted by a talkative British-accented personality sphere named Wheatley, Chell navigates ruined chambers from the first game in search of an escape route.
+
+While trying to shut down facility defenses, Chell and Wheatley inadvertently reactivate the hostile artificial intelligence GLaDOS, who resumes lethal test chamber experiments. When Chell later transfers control of the central mainframe from GLaDOS to Wheatley, Wheatley grows corrupted by the chassis's power and casts both Chell and a battery-powered potato version of GLaDOS down an elevator shaft into the facility's sealed lower levels.
+
+### Salt mines and history
+
+Trapped miles underground inside mid-20th-century salt mines that housed Aperture Science's earliest testing spheres, Chell ascends through retro-industrial chambers dating from the 1950s through the 1980s. Pre-recorded loudspeaker announcements by eccentric Aperture founder Cave Johnson and his assistant Caroline trace the company's decline from shower-curtain contractor to desperate portal-research firm.
+
+Uncovering that Caroline's consciousness formed the original template for GLaDOS, Chell and GLaDOS form a temporary truce and return to the surface facility to stop Wheatley before the reactor core melts down. After defeating Wheatley by projecting a portal onto the Moon, GLaDOS deletes Caroline's remaining persona and releases Chell into a sunlit wheat field.
 
 ## Development and reception
 
-Valve expanded the Portal team to over 30 developers, integrating paint mechanics from Tag: The Power of Paint alongside a dedicated two-player cooperative campaign starring Atlas and P-Body. Released in April 2011, Portal 2 received wide acclaim for its writing, voice acting, and spatial puzzle design.`,
+### Design expansion
+
+Following the unexpected critical success of the original Portal inside The Orange Box, Valve expanded the development team from roughly eight contributors to more than 30 developers, led by director Joshua Weier alongside writers Erik Wolpaw, Jay Pinkerton, and Chet Faliszek. After hiring the student team behind DigiPen project Tag: The Power of Paint, Valve integrated their surface-coating mechanics into Aperture's Mobility Gels while upgrading the Source engine's dynamic lighting and facial animation.
+
+Voice performances featured Ellen McLain reprising GLaDOS, Stephen Merchant as Wheatley, and J. K. Simmons as Cave Johnson, complemented by an adaptive electronic score by Mike Morasky and closing songs performed by Jonathan Coulton and The National.
+
+### Critical acclaim
+
+Released in April 2011 for Windows, macOS, PlayStation 3, and Xbox 360—and later bundled into Portal: Companion Collection for Nintendo Switch in 2022—Portal 2 received widespread critical acclaim for its puzzle pacing, comedic writing, environmental storytelling, and voice acting. It won Best Game at the 8th British Academy Video Games Awards and received widespread honors for its writing, puzzle design, and voice performances.`,
   },
   {
     slug: 'dark-souls',
@@ -267,6 +302,7 @@ Valve expanded the Portal team to over 30 developers, integrating paint mechanic
     engine: 'FromSoftware proprietary engine',
     modes: 'Single-player, multiplayer',
     rating: 9.5,
+    hasSpoilers: true,
     coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/570940/header.jpg',
     coverCaption: 'Official header artwork for Dark Souls',
     summary: 'Dark Souls is a 2011 action role-playing game developed by FromSoftware and directed by Hidetaka Miyazaki. Set in the decaying kingdom of Lordran, it tasks an Undead pilgrim with ringing the Bells of Awakening and deciding the fate of the First Flame.',
@@ -298,6 +334,7 @@ Conceived as a spiritual successor to Demon's Souls, Dark Souls launched in Sept
     engine: 'REDengine 3',
     modes: 'Single-player',
     rating: 9.6,
+    hasSpoilers: true,
     coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/292030/header.jpg',
     coverCaption: 'Official Steam header artwork for The Witcher 3: Wild Hunt',
     summary: "The Witcher 3: Wild Hunt is a 2015 action role-playing game developed by CD Projekt Red and published by CD Projekt. Adapted from Andrzej Sapkowski's fantasy novels, it follows monster hunter Geralt of Rivia across the Northern Kingdoms as he searches for his adopted daughter Ciri.",
@@ -329,20 +366,43 @@ Built on CD Projekt Red's proprietary REDengine 3 over roughly three and a half 
     engine: 'MonoGame',
     modes: 'Single-player, multiplayer',
     rating: 9.5,
+    hasSpoilers: false,
     coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/413150/header.jpg',
     coverCaption: 'Official Steam header artwork for Stardew Valley',
     summary: "Stardew Valley is a 2016 farm life simulation role-playing game developed by Eric Barone under the studio name ConcernedApe. Players inherit their grandfather's dilapidated farm plot in Pelican Town and manage daily energy and seasonal calendars across crop cultivation, livestock care, mining, fishing, foraging, and social relationships.",
     content: `## Gameplay
 
-Each in-game year consists of four 28-day seasons, Spring, Summer, Fall, and Winter, that determine which crops grow, which wild plants appear, and which fish inhabit the local rivers and ocean. Players clear overgrown weeds, boulders, and trees to plant seasonal seeds, construct barns and coops for livestock, and process raw goods into artisan products. Alongside [[Celeste]], it became one of the most widely played independent releases on Nintendo Switch.
+### Seasonal farming and economy
+
+Stardew Valley organizes time into four 28-day seasons—Spring, Summer, Fall, and Winter—that dictate crop viability, seasonal festivals, weather patterns, and wild forage availability. Players clear an overgrown homestead from several selectable farm layouts, tilling soil, watering seeds, raising barn and coop livestock, and crafting artisan equipment such as kegs, preserve jars, and cheese presses to convert raw harvests into higher-value goods.
+
+Daily actions consume stamina and advance an in-game clock from 6:00 AM until 2:00 AM, requiring rest in the farmhouse to save progress and replenish energy. Alongside [[Celeste]], the title became one of the most widely played independent releases on Nintendo Switch, later adding four-player online and split-screen cooperative farming.
+
+### Mining, fishing, and town life
+
+Beyond agriculture, players build proficiency across five core skills—Farming, Mining, Foraging, Fishing, and Combat—unlocking crafting recipes and profession specializations every fifth level. Multi-floor mines north of Pelican Town, along with the desert Skull Cavern, combine resource excavation for copper, iron, gold, and iridium ores with real-time melee combat against subterranean creatures.
+
+Fishing uses a timing-based vertical bar minigame across rivers, mountain lakes, and the ocean, while social progression allows players to converse with townsfolk, exchange gifts, trigger relationship cutscenes, and marry eligible residents.
 
 ## Setting and plot
 
-The game opens with the protagonist leaving a corporate desk job at the Joja Corporation to restore a family farm in Stardew Valley. Pelican Town faces economic decline, symbolized by the ruined Community Center. Players can restore the town by completing item bundles for forest spirits called Junimos, or purchase a JojaMart membership to fund infrastructure projects directly with gold.
+### Pelican Town and the Community Center
+
+The narrative opens with the protagonist resigning from an exhausting clerical position at the Joja Corporation after opening a sealed letter from their late grandfather, who bequeathed an old farmstead outside Pelican Town in Stardew Valley. Upon arrival, the valley's civic life shows signs of stagnation as the corporate retailer JojaMart undercuts local shopkeeper Pierre's general store and the town's Community Center stands in disrepair.
+
+Inside the abandoned hall, players encounter forest spirits called Junimos and face a central structural choice: restore the Community Center rooms by fulfilling themed item bundles across the seasons, or purchase a JojaMart membership to fund regional repairs—such as the bus, bridge, minecarts, and greenhouse—directly with gold.
 
 ## Development and reception
 
-Eric Barone developed Stardew Valley solo over four and a half years, writing the C# codebase, drawing all pixel art sprites, and composing the soundtrack himself. By early 2024, total sales surpassed 30 million copies across all platforms, setting a benchmark for solo-authored independent successes later echoed by [[Balatro]].`,
+### Solo development
+
+Inspired by the Harvest Moon series, Seattle-based developer Eric Barone created Stardew Valley independently under the studio name ConcernedApe over roughly four and a half years. Barone wrote the C# codebase using Microsoft XNA—later migrated to MonoGame for cross-platform compatibility—while personally designing all pixel art sprites, character portraits, dialogue, and the musical score.
+
+Released first for Windows in February 2016 via publisher Chucklefish before Barone assumed self-publishing duties across most platforms, the game earned widespread critical praise for its open-ended pacing, layered progression systems, and depth of community interaction.
+
+### Commercial milestones
+
+Supported by substantial free post-launch updates—including version 1.5's Ginger Island expansion and version 1.6's new farm type, festivals, and late-game mastery systems—Stardew Valley maintained strong long-tail popularity across PC, console, and mobile platforms. By early 2024, cumulative sales surpassed 30 million copies worldwide, establishing a benchmark for solo-authored independent successes later echoed by [[Balatro]].`,
   },
   {
     slug: 'hollow-knight',
@@ -358,22 +418,53 @@ Eric Barone developed Stardew Valley solo over four and a half years, writing th
     engine: 'Unity',
     modes: 'Single-player',
     rating: 9.4,
+    hasSpoilers: true,
     coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/367520/header.jpg',
     coverCaption: 'Official Steam header artwork for Hollow Knight',
     summary: 'Hollow Knight is a 2017 Metroidvania action-adventure game developed and published by independent Australian studio Team Cherry. The player controls a silent insectoid warrior exploring Hallownest, a subterranean kingdom ruined by a supernatural plague known as the Infection.',
     content: `## Gameplay
 
-Gameplay centers on 2D side-scrolling exploration, platforming, and melee combat using a sword-like weapon called a Nail. Damaging enemies builds Soul, which mends lost health masks or fuels offensive spells. Its interconnected ability-gated map carries forward the exploration lineage of [[Super Metroid]], late-game platforming gauntlets such as the White Palace recall the precision movement challenges of [[Celeste]], and its corpse-run currency mechanic draws inspiration from [[Dark Souls]].
+### Exploration and mapping
+
+Hollow Knight is a 2D side-scrolling Metroidvania set inside the interconnected subterranean ruins of Hallownest, carrying forward the ability-gated exploration structure established in [[Super Metroid]]. From the surface town of Dirtmouth, the player descends into distinct biomes—such as Forgotten Crossroads, Greenpath, Fungal Wastes, City of Tears, and Deepnest—unlocking traversal abilities including the Mothwing Cloak dash, Mantis Claw wall jump, Crystal Heart super-dash, and Monarch Wings double jump to reach previously inaccessible corridors.
+
+Mapping relies on locating cartographer Cornifer in each region to purchase an initial area parchment, then resting at benches with the Quill equipped to update discovered rooms. Later optional platforming gauntlets such as the White Palace recall the precision movement demands of [[Celeste]], while Stag Stations and Tramways connect distant zones across the kingdom.
 
 ![Hand-drawn subterranean cavern exploration in Hollow Knight](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/367520/ss_5384f9f8b96a0b9934b2bc35a4058376211636d2.600x338.jpg?t=1776125684)
 
+### Combat and charms
+
+Melee combat centers on a sword-like weapon called the Nail, capable of horizontal slashes as well as upward and downward pogo strikes that bounce the protagonist off enemies and environmental hazards. Striking foes fills a Soul meter, which can be expended either to cast offensive spells—such as Vengeful Spirit, Desolate Dive, and Howling Wraiths—or to Focus and replenish damaged health masks.
+
+Collectible Charms purchased from vendors or hidden throughout the world occupy limited notch slots at benches, altering Nail range, Soul generation, movement behavior, or defensive utilities. Echoing the death penalty of [[Dark Souls]], defeated players leave behind an aggressive Shade at the site of death, holding all accumulated Geo currency and capping maximum Soul until the Shade is defeated.
+
 ## Setting and plot
 
-Long before the game begins, the Pale King established the civilization of Hallownest, displacing the worship of an ancient moth deity called the Radiance. When the Radiance spread the orange Infection through dreams, the Pale King sealed the goddess inside the Black Egg Temple using a hollow Void vessel. The player's Knight descends to break the seals of the three Dreamers and confront the source of the plague.
+### Fall of Hallownest
+
+Long before the game's events, a higher being known as the Pale King established the kingdom of Hallownest, bestowing sapience upon its insect inhabitants and supplanting the older worship of a moth deity called the Radiance. Forgotten by her followers, the Radiance persisted within collective memory and manifested an orange, mind-corrupting plague known as the Infection through dreams.
+
+As infected bugs lost their minds and grew violently feral, Hallownest collapsed into ruin. Scattered remnants of the civilization—including the warrior Hornet, scholar Quirrel, and Nailmaster brothers—linger across its overgrown thoroughfares and flooded archives.
+
+### The Vessel and Dreamers
+
+To contain the Radiance, the Pale King created Vessels from the Void beneath the Abyss, intending to forge a hollow being devoid of thought or emotion. One Vessel—titled the Hollow Knight—was chosen to absorb the Radiance and sealed inside the Temple of the Black Egg, further locked by three sleeping guardians known as the Dreamers: Monomon the Teacher, Lurien the Watcher, and Herrah the Beast.
+
+Over time, the seal weakened and the Infection resumed spreading. Drawn back to Hallownest, the player's Knight traverses the kingdom, obtains the Dream Nail to enter memories and minds, breaks the seals of the Dreamers, and either replaces the flawed Hollow Knight or confronts the Radiance directly across multiple endings.
 
 ## Development and reception
 
-Funded through a 2014 Kickstarter campaign, Hollow Knight launched in February 2017 and received four free content expansions: Hidden Dreams, The Grimm Troupe, Lifeblood, and Godmaster.`,
+### Kickstarter and production
+
+Developed by Adelaide-based independent studio Team Cherry—founded by Ari Gibson and William Pellen—Hollow Knight evolved from a 2013 Ludum Dare game jam entry titled Hungry Knight. A November 2014 Kickstarter campaign raised over AU$57,000, funding expansion of the hand-drawn 2D world built in the Unity engine with a melancholic orchestral and piano score composed by Christopher Larkin.
+
+Following its Windows release on February 24, 2017, the game earned praise for its atmospheric art direction, sound design, and vast world scale, later launching on Nintendo Switch, PlayStation 4, and Xbox One in 2018.
+
+### Post-launch expansions
+
+Team Cherry supported Hollow Knight with four free content updates between 2017 and 2018: Hidden Dreams, The Grimm Troupe, Lifeblood, and Godmaster. These expansions introduced new boss encounters, Charms, quality-of-life refinements, and the boss-rush Godhome pantheons.
+
+A planned playable-Hornet expansion grew in scope into a standalone sequel, Hollow Knight: Silksong, while the original release surpassed 2.8 million copies sold by February 2019 and remained a touchstone of modern indie Metroidvania design.`,
   },
   {
     slug: 'celeste',
@@ -389,6 +480,7 @@ Funded through a 2014 Kickstarter campaign, Hollow Knight launched in February 2
     engine: 'MonoGame',
     modes: 'Single-player',
     rating: 9.4,
+    hasSpoilers: true,
     coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/504230/header.jpg',
     coverCaption: 'Official Steam header artwork for Celeste',
     summary: 'Celeste is a 2018 precision platform game developed and published by Maddy Makes Games. Players guide Madeline as she climbs Celeste Mountain through tightly tuned single-screen obstacle rooms while confronting her anxiety and self-doubt.',
@@ -418,6 +510,7 @@ Expanded from a four-day PICO-8 game jam prototype created in 2015, Celeste laun
     engine: 'FromSoftware proprietary engine',
     modes: 'Single-player',
     rating: 9.4,
+    hasSpoilers: true,
     coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/814380/header.jpg',
     coverCaption: 'Official Steam header artwork for Sekiro: Shadows Die Twice',
     summary: 'Sekiro: Shadows Die Twice is a 2019 action-adventure game developed by FromSoftware and published by Activision. Set in a reimagined Sengoku-period Japan, it follows a disgraced shinobi named Wolf on a mission to rescue his kidnapped lord and avenge his clan.',
@@ -447,6 +540,7 @@ Directed by Hidetaka Miyazaki and co-directed by Kazuhiro Hamatani, Sekiro partn
     engine: 'Supergiant proprietary engine',
     modes: 'Single-player',
     rating: 9.3,
+    hasSpoilers: true,
     coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1145360/header.jpg',
     coverCaption: 'Official Steam header artwork for Hades',
     summary: "Hades is a 2020 roguelike action dungeon crawler developed and published by Supergiant Games. Players control Zagreus, the prince of the Greek Underworld, as he repeatedly attempts to fight his way out of his father's realm to reach Mount Olympus and uncover the truth about his mother, Persephone.",
@@ -476,22 +570,51 @@ Supergiant Games launched Hades in early access in December 2018 before releasin
     engine: 'FromSoftware proprietary engine',
     modes: 'Single-player, multiplayer',
     rating: 9.6,
+    hasSpoilers: true,
     coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1245620/header.jpg',
     coverCaption: 'Official Steam header artwork for Elden Ring',
     summary: 'Elden Ring is a 2022 action role-playing game developed by FromSoftware and published by Bandai Namco Entertainment. Directed by Hidetaka Miyazaki with worldbuilding provided by fantasy writer George R. R. Martin, the game follows an exiled Tarnished warrior traversing the Lands Between to repair the shattered Elden Ring and become the Elden Lord.',
     content: `## Gameplay
 
-Elden Ring is played from a third-person perspective in an open-world environment divided into six main regions, including Limgrave, Liurnia of the Lakes, Caelid, and the Altus Plateau. Players navigate the overworld on foot or mounted on Torrent, a spectral steed capable of double-jumping across cliffs and spirit springs. Combat builds directly on the stamina and weapon-skill design established in [[Dark Souls]] and the stance-breaking aggression refined in [[Sekiro: Shadows Die Twice]], while rewarding non-linear discovery similar to [[Hollow Knight]].
+### Open-world traversal
+
+Elden Ring is played from a third-person perspective across an open-world map divided into six primary surface regions—Limgrave, Liurnia of the Lakes, Caelid, the Altus Plateau, Mt. Gelmir, and the Mountaintops of the Giants—alongside subterranean areas and enclosed legacy dungeons such as Stormveil Castle and Raya Lucaria Academy. Players navigate the overworld on foot or mounted on Torrent, a spectral steed capable of double-jumping across cliffs and launching up vertical spirit springs.
+
+Fast travel between unlocked Sites of Grace is available from the overworld, while golden guidance beams indicate major regional objectives without imposing strict linear sequencing. Field landmarks, minor catacombs, ruins, and optional world bosses encourage non-linear exploration comparable to [[Hollow Knight]], while optional multiplayer summons and messages link players asynchronously and cooperatively.
 
 ![Open-world vista across the Lands Between in Elden Ring](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1245620/ss_943bf6fe62352757d9070c1d33e50b92fe8539f1.600x338.jpg?t=1790290043)
 
+### Combat and progression
+
+Combat builds directly on the stamina-governed melee, blocking, dodging, and spellcasting foundation established in [[Dark Souls]], while incorporating jumping attacks, guard counters, mounted combat, stealth crouching, and posture-based stance breaking refined in [[Sekiro: Shadows Die Twice]]. Players customize character builds through eight core attributes, swappable weapon Ashes of War skills, sorceries, incantations, and collectible Spirit Ashes that summon allied spirits during designated encounters.
+
+Defeated enemies yield Runes, a dual-purpose resource spent both to level attributes at Sites of Grace and to purchase items from merchants. Upon death, carried Runes remain at the location of defeat and are permanently lost if the player dies again before recovering them.
+
 ## Setting and plot
 
-The story takes place in the Lands Between after the destruction of the titular Elden Ring and the disappearance of Queen Marika the Eternal. Her demigod offspring claimed the shards of the ring known as Great Runes. Their resulting war, the Shattering, left the realm without a ruler. The player character is one of the Tarnished recalled by lost grace to defeat the shardbearers and enter the Erdtree at Leyndell.
+### The Lands Between
+
+The narrative takes place in the Lands Between, a continent blessed by the golden Erdtree and governed by the Golden Order under Queen Marika the Eternal. Prior to the game's events, Marika's first Elden Lord, Godfrey, led the Tarnished warriors before they were stripped of grace and exiled beyond the realm's borders.
+
+Guided by the Finger Maidens and the Two Fingers at the Roundtable Hold, the Tarnished are recalled after death to seek the Elden Ring. Along the journey, the player character forms an accord with Melina, who serves as a maiden figure seeking passage to the foot of the Erdtree inside Leyndell, Royal Capital.
+
+### The Shattering
+
+Following the Night of the Black Knives—in which Godwyn the Golden was assassinated using a fragment of the Rune of Death—Queen Marika shattered the Elden Ring and vanished. Her demigod offspring and shardbearers, including Godrick the Grafted, General Radahn, Morgott, Rykard, Mohg, and Malenia, claimed shards of the ring known as Great Runes and fought a stalemated war called the Shattering.
+
+Abandoned by the Greater Will, the fractured realm awaits a Tarnished capable of defeating the shardbearers, burning the impenetrable thorns blocking the Erdtree, and mending the Elden Ring. Depending on questlines completed across the campaign, the conclusion branches into several distinct endings that reshape the order of the world.
 
 ## Development and reception
 
-Production began in 2017 following the final Dark Souls III expansion. Released in February 2022, Elden Ring received universal acclaim for its world layout, combat build variety, and boss encounters.`,
+### Production and worldbuilding
+
+Production began at FromSoftware in early 2017 following completion of the downloadable content for Dark Souls III, led by director Hidetaka Miyazaki. Fantasy novelist George R. R. Martin was commissioned to write the foundational mythology and historical backstory of the Lands Between, establishing the lineage of the demigods before FromSoftware developed the in-game script and environmental lore.
+
+Originally announced at E3 2019, the game expanded FromSoftware's proprietary engine to support dynamic time-of-day cycles, weather effects, and continuous open-zone streaming across PlayStation 4, PlayStation 5, Xbox One, Xbox Series X/S, and Windows.
+
+### Critical reception and awards
+
+Released on February 25, 2022, Elden Ring received universal critical acclaim for its open-world density, visual art direction, build flexibility, and boss encounter design, while drawing minor criticism for PC frame-pacing issues at launch. It won Game of the Year at The Game Awards 2022, the D.I.C.E. Awards, and the Game Developers Choice Awards.`,
   },
   {
     slug: 'baldurs-gate-3',
@@ -507,6 +630,7 @@ Production began in 2017 following the final Dark Souls III expansion. Released 
     engine: 'Divinity 4.0',
     modes: 'Single-player, multiplayer',
     rating: 9.7,
+    hasSpoilers: true,
     coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1086940/header.jpg',
     coverCaption: "Official Steam header artwork for Baldur's Gate 3",
     summary: "Baldur's Gate 3 is a 2023 role-playing video game developed and published by Larian Studios. Set in the Forgotten Realms campaign setting of Dungeons & Dragons, the game follows a party of adventurers infected with mind flayer tadpoles as they search for a cure across the Sword Coast and the city of Baldur's Gate.",
@@ -536,6 +660,7 @@ Larian Studios spent six years developing the game, operating an early access re
     engine: 'Northlight Engine',
     modes: 'Single-player',
     rating: 9.2,
+    hasSpoilers: true,
     coverImage: 'https://upload.wikimedia.org/wikipedia/en/e/ed/Alan_Wake_2_box_art.jpg',
     coverCaption: 'Official box art for Alan Wake 2',
     summary: 'Alan Wake 2 is a 2023 survival horror game developed by Remedy Entertainment and published by Epic Games Publishing. Splitting its story between FBI profiler Saga Anderson and trapped novelist Alan Wake, it blends over-the-shoulder gunplay with dual-world investigation and live-action segments.',
@@ -565,6 +690,7 @@ Directed by Sam Lake and Kyle Rowley on Remedy's Northlight Engine, Alan Wake 2 
     engine: 'LÖVE',
     modes: 'Single-player',
     rating: 9.3,
+    hasSpoilers: false,
     coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2379780/header.jpg',
     coverCaption: 'Official Steam header artwork for Balatro',
     summary: 'Balatro is a 2024 poker-themed roguelike deck-building game developed by solo creator LocalThunk and published by Playstack. Players assemble poker hands modified by rule-bending Joker cards, Tarot consumables, and Planet upgrades to clear escalating score targets across randomized eight-ante runs.',
