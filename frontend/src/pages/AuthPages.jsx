@@ -51,7 +51,6 @@ export function LoginPage({ games, genres }) {
         </div>
 
         <h1 className="mw-article-title">Log in</h1>
-        <p className="mw-tagline-sub">From GameVault, the free video game encyclopedia</p>
 
         <form className="mw-form" onSubmit={handleSubmit} noValidate>
           {error && (
@@ -94,11 +93,6 @@ export function LoginPage({ games, genres }) {
           </div>
         </form>
 
-        <div className="mw-demo-hint">
-          <strong>Seeded test accounts:</strong> Admin <code>archivist@gamevault.local</code> /{' '}
-          <code>archivist123</code> &middot; Contributor <code>player1@gamevault.local</code> /{' '}
-          <code>player123</code>
-        </div>
       </main>
     </div>
   );
@@ -155,7 +149,6 @@ export function RegisterPage({ games, genres }) {
         </div>
 
         <h1 className="mw-article-title">Create account</h1>
-        <p className="mw-tagline-sub">From GameVault, the free video game encyclopedia</p>
 
         <form className="mw-form" onSubmit={handleSubmit} noValidate>
           {error && (

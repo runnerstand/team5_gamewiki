@@ -213,11 +213,6 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
                 </span>
               </h3>
               <LeadParagraph game={featuredGame} />
-              <p className="mw-featured-footer">
-                <Link to={`/games/${featuredGame.slug}`}>
-                  Read full article: {featuredGame.title}
-                </Link>
-              </p>
             </div>
           </section>
         )}

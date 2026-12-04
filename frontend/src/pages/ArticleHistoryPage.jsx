@@ -131,7 +131,6 @@ export default function ArticleHistoryPage({ games, genres, onArticlesChanged })
         <h1 className="mw-article-title">
           {game ? `${game.title}: Revision history` : 'Revision history'}
         </h1>
-        <p className="mw-tagline-sub">From GameVault, the free video game encyclopedia</p>
 
         {notice && (
           <div className="mw-message-box mw-notice-box" role="status">
