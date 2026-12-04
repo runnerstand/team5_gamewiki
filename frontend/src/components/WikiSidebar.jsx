@@ -68,17 +68,6 @@ export default function WikiSidebar({
           ))}
         </ul>
       </div>
-
-      <div className="mw-portal">
-        <h3 className="mw-portal-heading">Articles</h3>
-        <ul className="mw-portal-list">
-          {games.map((game) => (
-            <li key={game.slug}>
-              <Link to={`/games/${game.slug}`}>{game.title}</Link>
-            </li>
-          ))}
-        </ul>
-      </div>
     </aside>
   );
 }

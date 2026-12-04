@@ -109,11 +109,6 @@ a:hover {
   text-decoration: none;
 }
 
-.mw-tagline {
-  font-size: 0.82rem;
-  color: var(--mw-text-muted);
-}
-
 .mw-header-right {
   display: flex;
   flex-direction: column;
@@ -151,14 +146,6 @@ a:hover {
 
 .mw-link-button:hover {
   text-decoration: underline;
-}
-
-.mw-top-nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1rem;
-  font-size: 0.88rem;
 }
 
 .mw-frame {
@@ -267,13 +254,6 @@ a:hover {
   margin: 0;
   font-size: 0.88rem;
   color: var(--mw-text-muted);
-}
-
-.mw-welcome-genres {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.65rem;
-  font-size: 0.85rem;
 }
 
 .mw-featured-box {

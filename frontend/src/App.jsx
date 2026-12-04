@@ -109,7 +109,6 @@ function MainPortalPage({ games, genres, loading, error }) {
       <main className="mw-sheet">
         <div className="mw-tabs">
           <span className="mw-tab active">Main Page</span>
-          <span className="mw-tab">Read</span>
         </div>
 
         <section className="mw-welcome-banner">
@@ -119,13 +118,6 @@ function MainPortalPage({ games, genres, loading, error }) {
               The community video game encyclopedia that anyone can explore. {games.length} articles
               across {genres.length} genres.
             </p>
-          </div>
-          <div className="mw-welcome-genres">
-            {genres.map((genre) => (
-              <Link key={genre} to={`/?genre=${encodeURIComponent(genre)}`}>
-                {genre}
-              </Link>
-            ))}
           </div>
         </section>
 
@@ -550,7 +542,7 @@ export default function App() {
 
   return (
     <div className="mw-root">
-      <Navbar games={games} />
+      <Navbar />
       <Routes>
         <Route
           path="/"

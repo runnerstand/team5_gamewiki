@@ -19,7 +19,7 @@ function getInitialTheme() {
   return saved === 'light' || saved === 'dark' ? saved : 'dark';
 }
 
-export default function Navbar({ games }) {
+export default function Navbar() {
   const [theme, setTheme] = useState(getInitialTheme);
   const { user, authLoading, logout, pendingCount } = useAuth();
   const navigate = useNavigate();
@@ -41,7 +41,6 @@ export default function Navbar({ games }) {
           <Link to="/" className="mw-wordmark">
             GameVault
           </Link>
-          <span className="mw-tagline">The Free Video Game Encyclopedia</span>
         </div>
 
         <div className="mw-header-right">
@@ -85,16 +84,6 @@ export default function Navbar({ games }) {
               {THEME_LABEL[theme]}
             </button>
           </div>
-
-          <nav className="mw-top-nav" aria-label="Encyclopedia navigation">
-            <Link to="/">Main Page</Link>
-            <Link to="/?genre=all">All Games</Link>
-            {games.slice(0, 6).map((game) => (
-              <Link key={game.slug} to={`/games/${game.slug}`}>
-                {game.title}
-              </Link>
-            ))}
-          </nav>
         </div>
       </div>
     </header>
