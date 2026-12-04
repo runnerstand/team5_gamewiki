@@ -1,6 +1,6 @@
 # GameVault functional specification
 
-GameVault is a video game encyclopedia built with React, Vite, Node.js, Express, and MongoDB. Readers explore articles with structured infoboxes, Markdown prose, `[[wikilink]]` cross-references, revision diffs, and an interactive knowledge graph. Contributors and administrators curate articles through a moderated revision pipeline.
+GameVault is a video game encyclopedia built with React, Vite, Node.js, Express, and MongoDB. Readers explore articles with structured infoboxes, Markdown prose, `[[wikilink]]` cross-references, and revision diffs. Contributors and administrators curate articles through a moderated revision pipeline.
 
 ## 1. User roles and permissions
 
@@ -8,7 +8,7 @@ GameVault enforces role-based access control across three roles.
 
 | Role | Description | Permitted actions |
 | :--- | :--- | :--- |
-| **Guest** | Unauthenticated visitor | Browse and filter the encyclopedia index, read articles and infoboxes, view revision history and line diffs, explore the knowledge graph (`/graph`), and create an account or log in. |
+| **Guest** | Unauthenticated visitor | Browse and filter the encyclopedia index, read articles and infoboxes, view revision history and line diffs, and create an account or log in. |
 | **User** | Registered community member (`role: "user"`) | Perform all Guest actions, create new game articles (`/games/new`), submit edits to the pending moderation queue (`202`), and revert articles where they are the `author` to any older `approved` revision. |
 | **Admin** | Platform moderator (`role: "admin"`) | Perform all User actions, publish edits directly (`200`), approve or reject pending revisions (`/admin/review`), revert any article to an older `approved` revision, soft-archive and restore articles, and manage genres (`/admin/genres`). |
 
@@ -104,6 +104,7 @@ Stores full historical snapshots of every article creation, direct admin edit, p
 - The main portal (`/`) supports search by `title` or `developer`, genre filtering via `?genre=` synced with the left sidebar, and sorting (`year_desc`, `year_asc`, `title_asc`).
 - Dark and light MediaWiki palettes toggle from the header and persist in `localStorage`.
 - Article pages (`/games/:slug`) render Markdown content next to the right-floated infobox, a generated table of contents, and **What links here** backlinks in the sidebar and footer. Admins also see **Archive** and **Restore** controls.
+- Articles must maintain a neutral, factual encyclopedic tone with no gameplay walkthroughs or strategy guides.
 - Existing `[[Target Title]]` and `[[Target Title|Label]]` links render in blue. Missing targets render as red links (`#ba0000`) that route logged-in contributors to `/games/new?title=<TargetTitle>`.
 
 ### 3.3 Create, edit, and `409` edit conflict resolution (`/games/new`, `/games/:slug/edit`)
@@ -113,17 +114,13 @@ Stores full historical snapshots of every article creation, direct admin edit, p
 - Edits by `admin` publish immediately (`200`). Edits by `user` create a `pending` revision (`202`) without modifying the live article.
 
 ### 3.4 Revision history, color diff, and revert (`/games/:slug/history`)
-- Displays all revisions newest first with **From** and **To** comparison radio buttons, timestamps, editor identity, status badge, edit summary, and rejection reason.
+- The history page displays all revisions newest first with **From** and **To** comparison radio buttons, timestamps, editor identity, status badge, edit summary, and rejection reason.
 - Selecting two revisions renders `DiffViewer` using `diffLines` from `diff` to show changed infobox metadata rows and line-by-line `+` and `-` diffs.
 - Article authors and admins can click **Revert** on any older `approved` revision (`POST /api/games/:slug/revert/:revisionId`), creating a new approved revision and incrementing `game.version`.
 
 ### 3.5 Admin moderation queue and genre management (`/admin/review`, `/admin/genres`)
 - `/admin/review` lists `pending` revisions (`GET /api/revisions/pending`) and renders an expandable `DiffViewer` comparing the live article against the proposed snapshot. Moderators choose **Approve and publish** (`POST /api/revisions/:id/approve`) or **Reject with reason** (`POST /api/revisions/:id/reject`).
 - `/admin/genres` provides inline genre creation, renaming, description updates, and deletion. Deleting a genre returns `409` if any game still references it.
-
-### 3.6 Knowledge graph (`/graph`, `GET /api/graph`)
-- `GET /api/graph` queries non-archived games and returns `{ nodes, links }`. Each node carries `{ id, title, genre, developer, releaseYear, linkCount }`, and each deduplicated link carries `{ source, target, type }` (`wikilink`, `developer`, or `genre`), excluding self-links and archived targets.
-- `/graph` renders an interactive `ForceGraph2D` canvas with edge-type checkboxes, genre highlighting, visible node labels, and a click inspector showing node metadata, connected neighbors, and a **Read article** link.
 
 ## 4. REST API routes
 
@@ -148,4 +145,3 @@ Stores full historical snapshots of every article creation, direct admin edit, p
 | `GET` | `/api/revisions/pending` | Admin | Lists all `pending` revisions sorted oldest first for moderation. |
 | `POST` | `/api/revisions/:id/approve` | Admin | Approves a pending revision, applies its snapshot, and increments `game.version`. |
 | `POST` | `/api/revisions/:id/reject` | Admin | Rejects a pending revision with a required `rejectReason`. |
-| `GET` | `/api/graph` | Public | Returns `{ nodes, links }` across non-archived games for the Knowledge Graph. |
