@@ -17,6 +17,14 @@ const SORT_MAP = {
   title_asc: { title: 1 },
 };
 
+const EXACT_FILTER_FIELDS = {
+  developer: 'developer',
+  director: 'director',
+  composer: 'composer',
+  engine: 'engine',
+  platform: 'platforms',
+};
+
 const ARTICLE_VALIDATORS = [
   body('title').isString().trim().notEmpty().withMessage('Title is required'),
   body('summary')
@@ -34,9 +42,32 @@ const ARTICLE_VALIDATORS = [
   body('subtitle').optional().isString().trim(),
   body('publisher').optional().isString().trim(),
   body('director').optional().isString().trim(),
+  body('composer').optional().isString().trim(),
   body('engine').optional().isString().trim(),
   body('modes').optional().isString().trim(),
-  body('coverImage').optional().isString().trim(),
+  body('coverImage')
+    .optional()
+    .isString()
+    .trim()
+    .custom((value) => {
+      if (!value) {
+        return true;
+      }
+      let parsed;
+      try {
+        parsed = new URL(value);
+      } catch {
+        return false;
+      }
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    })
+    .withMessage('Cover image must be a valid http:// or https:// URL'),
+  body('coverCaption')
+    .optional()
+    .isString()
+    .trim()
+    .isLength({ max: 200 })
+    .withMessage('Cover caption must be at most 200 characters'),
   body('platforms').optional().isArray().withMessage('Platforms must be an array'),
   body('platforms.*').isString().trim(),
 ];
@@ -56,9 +87,11 @@ function buildSnapshotPayload(bodyData) {
     summary: bodyData.summary,
     content: bodyData.content,
     coverImage: bodyData.coverImage || '',
+    coverCaption: bodyData.coverCaption || '',
     developer: bodyData.developer,
     publisher: bodyData.publisher || '',
     director: bodyData.director || '',
+    composer: bodyData.composer || '',
     engine: bodyData.engine || '',
     modes: bodyData.modes || '',
     releaseYear: bodyData.releaseYear,
@@ -104,6 +137,13 @@ router.get('/', optionalAuth, async (req, res, next) => {
         return res.json([]);
       }
       filter.genre = matchedGenre._id;
+    }
+
+    for (const [paramName, fieldName] of Object.entries(EXACT_FILTER_FIELDS)) {
+      const val = String(req.query[paramName] || '').trim();
+      if (val) {
+        filter[fieldName] = new RegExp(`^${escapeRegex(val)}$`, 'i');
+      }
     }
 
     const sortSpec = SORT_MAP[req.query.sort] || SORT_MAP.year_desc;

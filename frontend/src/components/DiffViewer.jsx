@@ -6,6 +6,7 @@ const INFOBOX_FIELDS = [
   { key: 'developer', label: 'Developer' },
   { key: 'publisher', label: 'Publisher' },
   { key: 'director', label: 'Director' },
+  { key: 'composer', label: 'Composer' },
   { key: 'releaseYear', label: 'Release year' },
   {
     key: 'genre',
@@ -21,6 +22,8 @@ const INFOBOX_FIELDS = [
   },
   { key: 'engine', label: 'Engine' },
   { key: 'modes', label: 'Modes' },
+  { key: 'coverImage', label: 'Cover image' },
+  { key: 'coverCaption', label: 'Cover caption' },
   { key: 'summary', label: 'Summary' },
 ];
 

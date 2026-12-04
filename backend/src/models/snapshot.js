@@ -26,6 +26,12 @@ export function createSnapshotSchema() {
       type: String,
       default: '',
     },
+    coverCaption: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 200,
+    },
     developer: {
       type: String,
       required: true,
@@ -37,6 +43,11 @@ export function createSnapshotSchema() {
       trim: true,
     },
     director: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    composer: {
       type: String,
       default: '',
       trim: true,

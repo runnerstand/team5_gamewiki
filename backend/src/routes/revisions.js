@@ -9,7 +9,7 @@ import { applySnapshotToGame } from '../utils/articles.js';
 const router = express.Router();
 
 const PENDING_ARTICLE_FIELDS =
-  'title slug version subtitle summary content coverImage developer publisher director engine modes releaseYear platforms genre';
+  'title slug version subtitle summary content coverImage coverCaption developer publisher director composer engine modes releaseYear platforms genre';
 
 router.get('/pending', requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
