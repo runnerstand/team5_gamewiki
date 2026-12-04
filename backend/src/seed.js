@@ -34,39 +34,223 @@ const USER_DATA = [
 
 const GENRE_DATA = [
   { name: 'Action RPG', slug: 'action-rpg', description: 'Real-time combat combined with character progression.' },
-  { name: 'Simulation', slug: 'simulation', description: 'Systems modeling life, farming, or management.' },
-  { name: 'Roguelike', slug: 'roguelike', description: 'Procedural runs with permanent progression between attempts.' },
   { name: 'Metroidvania', slug: 'metroidvania', description: 'Interconnected world exploration gated by traversal abilities.' },
+  { name: 'Roguelike', slug: 'roguelike', description: 'Procedural runs with permanent progression between attempts.' },
+  { name: 'Simulation', slug: 'simulation', description: 'Systems modeling life, farming, or management.' },
   { name: 'Puzzle', slug: 'puzzle', description: 'Logic and spatial problem-solving challenges.' },
   { name: 'CRPG', slug: 'crpg', description: 'Party-based role-playing adapted from tabletop rulesets.' },
+  { name: 'First-Person Shooter', slug: 'first-person-shooter', description: 'Weapon-based combat experienced from a first-person perspective.' },
+  { name: 'Platformer', slug: 'platformer', description: 'Precision jumping and traversal across suspended obstacles and stages.' },
+  { name: 'Survival Horror', slug: 'survival-horror', description: 'Atmospheric horror emphasizing vulnerability, tension, and scarce resources.' },
 ];
 
 const GAME_DATA = [
   {
-    slug: 'elden-ring',
-    title: 'Elden Ring',
-    subtitle: '2022 action role-playing video game',
-    genreSlug: 'action-rpg',
-    releaseYear: 2022,
-    developer: 'FromSoftware',
-    publisher: 'Bandai Namco Entertainment',
-    director: 'Hidetaka Miyazaki',
-    platforms: ['PC', 'PlayStation 4', 'PlayStation 5', 'Xbox One', 'Xbox Series X/S'],
-    engine: 'FromSoftware proprietary engine',
+    slug: 'super-mario-bros',
+    title: 'Super Mario Bros.',
+    subtitle: '1985 platform video game',
+    genreSlug: 'platformer',
+    releaseYear: 1985,
+    developer: 'Nintendo',
+    publisher: 'Nintendo',
+    director: 'Shigeru Miyamoto',
+    composer: 'Koji Kondo',
+    platforms: ['NES', 'Game Boy Color', 'Game Boy Advance', 'Nintendo Switch'],
+    engine: 'Custom NES assembly',
     modes: 'Single-player, multiplayer',
-    rating: 9.6,
-    summary: 'Elden Ring is a 2022 action role-playing game developed by FromSoftware and published by Bandai Namco Entertainment. Directed by Hidetaka Miyazaki with worldbuilding provided by fantasy writer George R. R. Martin, the game follows an exiled Tarnished warrior traversing the Lands Between to repair the shattered Elden Ring and become the Elden Lord.',
+    rating: 9.4,
+    coverImage: 'https://upload.wikimedia.org/wikipedia/en/0/03/Super_Mario_Bros._box.png',
+    coverCaption: 'North American NES box art for Super Mario Bros.',
+    summary: 'Super Mario Bros. is a 1985 platform game developed and published by Nintendo for the Nintendo Entertainment System. Directed by Shigeru Miyamoto with music composed by Koji Kondo, it follows Mario and Luigi across the Mushroom Kingdom to rescue Princess Toadstool from Bowser.',
     content: `## Gameplay
 
-Elden Ring is played from a third-person perspective in an open-world environment divided into six main regions, including Limgrave, Liurnia of the Lakes, Caelid, and the Altus Plateau. Players navigate the overworld on foot or mounted on Torrent, a spectral steed capable of double-jumping across cliffs and spirit springs. Combat builds directly on the stamina and weapon-skill design established in [[Dark Souls]], while rewarding non-linear discovery similar to [[Hollow Knight]].
+Super Mario Bros. is a side-scrolling 2D platformer divided into eight worlds of four stages each. Characters move from left to right across overland plains, subterranean caverns, underwater depths, and castle interiors, jumping over pits and stomping enemies such as Goombas and Koopa Troopas. Power-ups discovered inside blocks—including the Super Mushroom, Fire Flower, and Starman—modify character size, grant projectile attacks, or bestow temporary invincibility.
 
 ## Setting and plot
 
-The story takes place in the Lands Between after the destruction of the titular Elden Ring and the disappearance of Queen Marika the Eternal. Her demigod offspring claimed the shards of the ring known as Great Runes. Their resulting war, the Shattering, left the realm without a ruler. The player character is one of the Tarnished recalled by lost grace to defeat the shardbearers and enter the Erdtree at Leyndell.
+Set in the Mushroom Kingdom after an invasion by the turtle-like Koopa clan led by King Bowser, the realm's citizens are transformed by dark magic into stones, bricks, and plants. Only Princess Toadstool possesses the ability to undo the curse, prompting Mario—joined by Luigi in two-player alternating play—to traverse eight regions and confront Bowser across castle bridges.
 
 ## Development and reception
 
-Production began in 2017 following the final Dark Souls III expansion. Released in February 2022, Elden Ring received universal acclaim for its world layout, combat build variety, and boss encounters.`,
+Designed by Shigeru Miyamoto and Takashi Tezuka as a cartridge flagship for the Famicom and NES, the game codified horizontal camera scrolling and momentum-sensitive jump physics. Its kinetic level pacing influenced generations of platformers including [[Celeste]] alongside Nintendo's later 2D design work on [[Super Metroid]], becoming a foundational commercial success for home consoles.`,
+  },
+  {
+    slug: 'doom',
+    title: 'Doom',
+    subtitle: '1993 first-person shooter video game',
+    genreSlug: 'first-person-shooter',
+    releaseYear: 1993,
+    developer: 'id Software',
+    publisher: 'id Software',
+    director: 'John Romero',
+    composer: 'Bobby Prince',
+    platforms: ['DOS', 'PC', 'PlayStation', 'Nintendo Switch', 'PlayStation 4', 'Xbox One'],
+    engine: 'id Tech 1',
+    modes: 'Single-player, multiplayer',
+    rating: 9.4,
+    coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2280/header.jpg',
+    coverCaption: 'Promotional key art for Doom',
+    summary: 'Doom is a 1993 first-person shooter developed and published by id Software. Directed by John Romero and powered by the id Tech 1 engine, the game casts an unnamed space marine fighting through demonic forces across the moons of Mars and Hell.',
+    content: `## Gameplay
+
+Played from a first-person perspective across three nine-level episodes in its original release, Doom emphasizes rapid horizontal movement through interconnected labyrinthine maps containing keycards, switches, environmental hazards, and secret rooms. Combat centers on an escalating arsenal—ranging from a chainsaw and shotgun to the plasma rifle and BFG 9000—alongside four-player networked cooperative and competitive Deathmatch modes.
+
+## Setting and plot
+
+After assaulting a superior officer who ordered him to fire on civilians, an unnamed marine is reassigned to security duty for the Union Aerospace Corporation on Mars. When UAC teleportation experiments between the Martian moons Phobos and Deimos open a rift to Hell, demonic entities overrun the research stations and kill or possess the garrison, leaving the lone survivor to fight through Phobos, Deimos, and Hell itself.
+
+## Development and reception
+
+Engineered by John Carmack using binary space partitioning and distributed initially as shareware in December 1993, Doom popularized both online competitive deathmatches and user-created WAD modifications. Its technical architecture and high-speed gunplay established the blueprint for subsequent PC shooters, directly preceding narrative-driven evolutions of the genre such as [[Half-Life]].`,
+  },
+  {
+    slug: 'super-metroid',
+    title: 'Super Metroid',
+    subtitle: '1994 action-adventure video game',
+    genreSlug: 'metroidvania',
+    releaseYear: 1994,
+    developer: 'Nintendo R&D1',
+    publisher: 'Nintendo',
+    director: 'Yoshio Sakamoto',
+    composer: 'Kenji Yamamoto, Minako Hamano',
+    platforms: ['SNES', 'Wii', 'Wii U', 'Nintendo Switch'],
+    engine: 'Custom SNES engine',
+    modes: 'Single-player',
+    rating: 9.5,
+    coverImage: 'https://upload.wikimedia.org/wikipedia/en/e/e4/Smetroidbox.jpg',
+    coverCaption: 'North American SNES box art for Super Metroid',
+    summary: 'Super Metroid is a 1994 action-adventure game developed by Nintendo R&D1 and published by Nintendo for the Super Nintendo Entertainment System. Directed by Yoshio Sakamoto, it follows bounty hunter Samus Aran exploring the interconnected caverns of planet Zebes to recover an infant Metroid from Space Pirates.',
+    content: `## Gameplay
+
+Super Metroid unfolds inside a single continuous 2D map partitioned into subterranean biomes across planet Zebes. Rather than linear stage clears, progression depends on locating permanent suit modules and weapon beams—such as the Morph Ball, High-Jump Boots, Speed Booster, Grapple Beam, and Space Jump—that open previously sealed passages, energy upgrades, and boss arenas while an automap tracks explored corridors.
+
+## Setting and plot
+
+Following the events of Metroid II: Return of Samus, Samus Aran delivers the last surviving Metroid larva to the Ceres space colony for research. Shortly after her departure, the Space Pirate commander Ridley raids the station and abducts the creature. Samus pursues Ridley back to a rebuilt planet Zebes, descending through Crateria, Brinstar, Norfair, the Wrecked Ship, and Maridia before facing Mother Brain in Tourian.
+
+## Development and reception
+
+Built on a 24-megabit SNES cartridge by Nintendo R&D1 and Intelligent Systems, Super Metroid combined wordless environmental storytelling with atmospheric audio composed by Kenji Yamamoto and Minako Hamano. Expanding beyond the linear stage layout of [[Super Mario Bros.]], its non-linear ability-gated structure became a defining pillar of the Metroidvania genre and directly influenced modern successors like [[Hollow Knight]].`,
+  },
+  {
+    slug: 'half-life',
+    title: 'Half-Life',
+    subtitle: '1998 first-person shooter video game',
+    genreSlug: 'first-person-shooter',
+    releaseYear: 1998,
+    developer: 'Valve',
+    publisher: 'Sierra Studios',
+    director: 'Ken Birdwell',
+    composer: 'Kelly Bailey',
+    platforms: ['PC', 'PlayStation 2'],
+    engine: 'GoldSrc',
+    modes: 'Single-player, multiplayer',
+    rating: 9.5,
+    coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/70/header.jpg',
+    coverCaption: 'Official Steam header artwork for Half-Life',
+    summary: 'Half-Life is a 1998 first-person shooter developed by Valve and published by Sierra Studios. Following theoretical physicist Gordon Freeman after an experiment triggers an alien invasion inside the Black Mesa Research Facility, it replaced external cutscenes with uninterrupted first-person scripted sequences.',
+    content: `## Gameplay
+
+Moving away from the keycard-driven arena stages popularized by [[Doom]], Half-Life links its chapters into an unbroken narrative sequence where players retain first-person control during scripted events and dialogue. Gordon Freeman navigates flooded laboratories, rail transit tunnels, and surface warehouses using an HEV hazard suit, solving spatial puzzles alongside combat against alien creatures and squad-based military soldiers.
+
+![First-person exploration inside the Black Mesa Research Facility in Half-Life](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/70/0000002354.600x338.jpg?t=1745368462)
+
+## Setting and plot
+
+Inside the remote Black Mesa Research Facility in New Mexico, theoretical physicist Gordon Freeman participates in an experiment on an anomalous crystal sample that causes a catastrophic Resonance Cascade. Portals tear open to the alien borderworld Xen, filling the complex with hostile fauna while government Hazardous Environment Combat Unit forces arrive to eliminate witnesses. Freeman battles to the Lambda Complex and crosses into Xen to destroy the Nihilanth.
+
+## Development and reception
+
+Valve's debut release heavily modified id Software's Quake engine into GoldSrc, introducing skeletal character animation and reactive squad artificial intelligence. Released in November 1998 to over 50 PC Game of the Year awards, it spurred the modding community behind Counter-Strike and established the shared universe later expanded in [[Portal 2]].`,
+  },
+  {
+    slug: 'diablo-ii',
+    title: 'Diablo II',
+    subtitle: '2000 action role-playing video game',
+    genreSlug: 'action-rpg',
+    releaseYear: 2000,
+    developer: 'Blizzard North',
+    publisher: 'Blizzard Entertainment',
+    director: 'David Brevik',
+    composer: 'Matt Uelmen',
+    platforms: ['PC', 'macOS'],
+    engine: 'Blizzard North custom engine',
+    modes: 'Single-player, multiplayer',
+    rating: 9.3,
+    coverImage: 'https://upload.wikimedia.org/wikipedia/en/d/d5/Diablo_II_Coverart.png',
+    coverCaption: 'Retail cover art for Diablo II',
+    summary: 'Diablo II is a 2000 action role-playing game developed by Blizzard North and published by Blizzard Entertainment. Directed by David Brevik, the game follows a band of heroes pursuing the Dark Wanderer across four acts of Sanctuary to stop the Prime Evils from corrupting the mortal realm.',
+    content: `## Gameplay
+
+Presented in an isometric 2D perspective, Diablo II features five playable classes—Amazon, Necromancer, Barbarian, Sorceress, and Paladin—each built around three branching skill trees and attribute investments. Areas, monster groups, and equipment are procedurally generated with randomized magical affixes, gem sockets, and set bonuses across single-player campaigns and online Battle.net sessions.
+
+## Setting and plot
+
+Following the ending of the original Diablo, the warrior who embedded the Lord of Terror's soulstone into his own forehead succumbs to corruption and heads eastward across Sanctuary as the Dark Wanderer. Tracking his trail from the Rogue Encampment through the desert city of Lut Gholein, the jungles of Kurast, and the Pandemonium Fortress, the player confronts Andariel, Duriel, Mephisto, and Diablo inside the Chaos Sanctuary.
+
+## Development and reception
+
+Blizzard North expanded on the real-time hack-and-slash loop of its 1996 predecessor, launching Diablo II in June 2000 followed by the Lord of Destruction expansion in 2001. Its randomized loot economy, skill-tree progression, and dark-fantasy worldbuilding influenced later isometric RPG traditions through [[Baldur's Gate 3]] as well as action-RPG contemporaries including [[Dark Souls]] and [[The Witcher 3: Wild Hunt]].`,
+  },
+  {
+    slug: 'resident-evil-4',
+    title: 'Resident Evil 4',
+    subtitle: '2005 survival horror video game',
+    genreSlug: 'survival-horror',
+    releaseYear: 2005,
+    developer: 'Capcom Production Studio 4',
+    publisher: 'Capcom',
+    director: 'Shinji Mikami',
+    composer: 'Misao Senbongi, Shusaku Uchiyama',
+    platforms: ['GameCube', 'PlayStation 2', 'PC', 'Wii', 'PlayStation 4', 'Xbox One', 'Nintendo Switch'],
+    engine: 'Capcom proprietary engine',
+    modes: 'Single-player',
+    rating: 9.6,
+    coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/254700/header.jpg',
+    coverCaption: 'Official Steam header artwork for Resident Evil 4 (2005)',
+    summary: "Resident Evil 4 is a 2005 survival horror third-person shooter developed by Capcom Production Studio 4 and directed by Shinji Mikami. Government agent Leon S. Kennedy travels to a secluded rural region of Spain to rescue the U.S. President's daughter from a cult wielding parasitic organisms.",
+    content: `## Gameplay
+
+Replacing the static camera angles and fixed pre-rendered backgrounds of earlier franchise installments, Resident Evil 4 places the camera directly behind Leon S. Kennedy's shoulder during exploration and laser-sighted aiming. Encounters combine targeted limb shots, context-sensitive melee strikes, crowd management, and an attaché-case grid inventory alongside weapon upgrades purchased from a traveling Merchant.
+
+## Setting and plot
+
+Six years after the destruction of Raccoon City, former police officer Leon S. Kennedy works as a U.S. government agent dispatched to rural Spain to recover Ashley Graham, the kidnapped daughter of the President. Leon discovers that the villagers, known as Los Ganados, are controlled by the Los Iluminados cult and infected with ancient mind-controlling parasites called Las Plagas under the command of Osmund Saddler.
+
+## Development and reception
+
+After scrapping multiple early builds—one of which evolved into Devil May Cry—Shinji Mikami restarted development to modernize the series' combat tempo and spatial tension. Launched on GameCube in January 2005 before widespread multiplatform ports and a 2023 remake, its over-the-shoulder aiming perspective shaped third-person survival horror releases such as [[Alan Wake 2]].`,
+  },
+  {
+    slug: 'portal-2',
+    title: 'Portal 2',
+    subtitle: '2011 puzzle-platform video game',
+    genreSlug: 'puzzle',
+    releaseYear: 2011,
+    developer: 'Valve',
+    publisher: 'Valve',
+    director: 'Joshua Weier',
+    composer: 'Mike Morasky',
+    platforms: ['PC', 'PlayStation 3', 'Xbox 360', 'Nintendo Switch'],
+    engine: 'Source',
+    modes: 'Single-player, cooperative multiplayer',
+    rating: 9.5,
+    coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/620/header.jpg',
+    coverCaption: 'Official Steam header artwork for Portal 2',
+    summary: 'Portal 2 is a 2011 puzzle-platform game developed and published by Valve. Set in the dilapidated Aperture Science Enrichment Center after the events of the 2007 original, the game tasks players with solving spatial physics puzzles using a handheld device that links two surfaces with inter-dimensional portals.',
+    content: `## Gameplay
+
+Played from a first-person perspective, Portal 2 requires players to navigate test chambers using the Aperture Science Handheld Portal Device, which fires blue and orange oval portals onto flat surfaces coated with lunar conversion gel. Momentum is conserved between portals, and new mechanics add Thermal Discouragement Beams, Hard Light Bridges, Aerial Faith Plates, Excursion Funnels, and three colored Mobility Gels.
+
+![Spatial portal test chamber inside the Aperture Science Enrichment Center in Portal 2](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/620/ss_f3f6787d74739d3b2ec8a484b5c994b3d31ef325.600x338.jpg?t=1790187113)
+
+## Setting and plot
+
+Set within the shared science-fiction universe of [[Half-Life]], protagonist Chell awakens from extended stasis in an overgrown Aperture Science facility, guided by a personality core named Wheatley. While attempting to escape, the pair reactivate GLaDOS. After Wheatley seizes control of the facility mainframe and banishes Chell and GLaDOS into the mid-20th-century salt mines below, Chell uncovers recordings from Aperture founder Cave Johnson and his assistant Caroline.
+
+## Development and reception
+
+Valve expanded the Portal team to over 30 developers, integrating paint mechanics from Tag: The Power of Paint alongside a dedicated two-player cooperative campaign starring Atlas and P-Body. Released in April 2011, Portal 2 received wide acclaim for its writing, voice acting, and spatial puzzle design.`,
   },
   {
     slug: 'dark-souls',
@@ -77,14 +261,19 @@ Production began in 2017 following the final Dark Souls III expansion. Released 
     developer: 'FromSoftware',
     publisher: 'Namco Bandai Games',
     director: 'Hidetaka Miyazaki',
+    composer: 'Motoi Sakuraba',
     platforms: ['PC', 'PlayStation 3', 'Xbox 360', 'PlayStation 4', 'Xbox One', 'Nintendo Switch'],
     engine: 'FromSoftware proprietary engine',
     modes: 'Single-player, multiplayer',
     rating: 9.5,
+    coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/570940/header.jpg',
+    coverCaption: 'Official header artwork for Dark Souls',
     summary: 'Dark Souls is a 2011 action role-playing game developed by FromSoftware and directed by Hidetaka Miyazaki. Set in the decaying kingdom of Lordran, it tasks an Undead pilgrim with ringing the Bells of Awakening and deciding the fate of the First Flame.',
     content: `## Gameplay
 
-Dark Souls takes place across an interconnected vertical map where shortcuts link distant areas back to Firelink Shrine without fast travel during the first half of the campaign. Combat revolves around careful stamina management, directional blocking, parrying, and managing Estus Flasks at Bonfire checkpoints. Its deliberate pacing and environmental storytelling directly influenced [[Elden Ring]] and indie titles such as [[Hollow Knight]].
+Dark Souls takes place across an interconnected vertical map where shortcuts link distant areas back to Firelink Shrine without fast travel during the first half of the campaign. Combat revolves around careful stamina management, directional blocking, parrying, and managing Estus Flasks at Bonfire checkpoints. Its dark-fantasy worldbuilding echoes classics like [[Diablo II]], while its deliberate pacing and environmental storytelling directly influenced [[Sekiro: Shadows Die Twice]], [[Elden Ring]], and indie titles such as [[Hollow Knight]].
+
+![Gothic architecture and melee combat in Lordran from Dark Souls](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/570940/ss_3a71463e4ccaf28c5c27f6cf8d32a3a125f45404.600x338.jpg?t=1778518110)
 
 ## Setting and plot
 
@@ -95,6 +284,37 @@ In the Age of Ancients, the world was ruled by everlasting dragons until four be
 Conceived as a spiritual successor to Demon's Souls, Dark Souls launched in September 2011 and established the Soulslike subgenre. A Remastered edition arrived in May 2018 with updated frame rates and online matchmaking.`,
   },
   {
+    slug: 'the-witcher-3-wild-hunt',
+    title: 'The Witcher 3: Wild Hunt',
+    subtitle: '2015 action role-playing video game',
+    genreSlug: 'action-rpg',
+    releaseYear: 2015,
+    developer: 'CD Projekt Red',
+    publisher: 'CD Projekt',
+    director: 'Konrad Tomaszkiewicz',
+    composer: 'Marcin Przybylowicz, Mikolaj Stroinski',
+    platforms: ['PC', 'PlayStation 4', 'PlayStation 5', 'Xbox One', 'Xbox Series X/S', 'Nintendo Switch'],
+    engine: 'REDengine 3',
+    modes: 'Single-player',
+    rating: 9.6,
+    coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/292030/header.jpg',
+    coverCaption: 'Official Steam header artwork for The Witcher 3: Wild Hunt',
+    summary: "The Witcher 3: Wild Hunt is a 2015 action role-playing game developed by CD Projekt Red and published by CD Projekt. Adapted from Andrzej Sapkowski's fantasy novels, it follows monster hunter Geralt of Rivia across the Northern Kingdoms as he searches for his adopted daughter Ciri.",
+    content: `## Gameplay
+
+Players explore a seamless open world divided into regions including White Orchard, Velen, Novigrad, the Skellige Isles, and Kaer Morhen on foot, by boat, or on Geralt's horse Roach. Third-person combat pairs steel and silver swords with five magical Signs, alchemy potions, and monster-tracking Witcher Senses, bridging dark-fantasy action progression descended from [[Diablo II]] with branching narrative consequences comparable to later epics such as [[Baldur's Gate 3]].
+
+![Open-world horseback travel across the Northern Kingdoms in The Witcher 3: Wild Hunt](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/292030/f7f564ecedd09b3e503b071a637aeefdedbeedd8/ss_f7f564ecedd09b3e503b071a637aeefdedbeedd8.600x338.jpg?t=1793900434)
+
+## Setting and plot
+
+Amid an invasion of the Northern Kingdoms by the Nilfgaardian Empire, mutant monster slayer Geralt of Rivia tracks his former lover Yennefer of Vengerberg and learns that Ciri, his ward and Elder Blood heir, has returned. Pursued by the spectral riders of the Wild Hunt, Geralt navigates war-torn provinces, political intrigue, and ancient prophecies across quests shaped by prior choices.
+
+## Development and reception
+
+Built on CD Projekt Red's proprietary REDengine 3 over roughly three and a half years, The Witcher 3: Wild Hunt launched in May 2015 and received two expansive story add-ons, Hearts of Stone and Blood and Wine. It won numerous Game of the Year awards and sold more than 50 million copies worldwide.`,
+  },
+  {
     slug: 'stardew-valley',
     title: 'Stardew Valley',
     subtitle: '2016 farm life simulation video game',
@@ -103,10 +323,13 @@ Conceived as a spiritual successor to Demon's Souls, Dark Souls launched in Sept
     developer: 'ConcernedApe',
     publisher: 'ConcernedApe',
     director: 'Eric Barone',
+    composer: 'Eric Barone',
     platforms: ['PC', 'Nintendo Switch', 'PlayStation 4', 'Xbox One', 'iOS', 'Android'],
     engine: 'MonoGame',
     modes: 'Single-player, multiplayer',
     rating: 9.5,
+    coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/413150/header.jpg',
+    coverCaption: 'Official Steam header artwork for Stardew Valley',
     summary: "Stardew Valley is a 2016 farm life simulation role-playing game developed by Eric Barone under the studio name ConcernedApe. Players inherit their grandfather's dilapidated farm plot in Pelican Town and manage daily energy and seasonal calendars across crop cultivation, livestock care, mining, fishing, foraging, and social relationships.",
     content: `## Gameplay
 
@@ -118,7 +341,96 @@ The game opens with the protagonist leaving a corporate desk job at the Joja Cor
 
 ## Development and reception
 
-Eric Barone developed Stardew Valley solo over four and a half years, writing the C# codebase, drawing all pixel art sprites, and composing the soundtrack himself. By early 2024, total sales surpassed 30 million copies across all platforms.`,
+Eric Barone developed Stardew Valley solo over four and a half years, writing the C# codebase, drawing all pixel art sprites, and composing the soundtrack himself. By early 2024, total sales surpassed 30 million copies across all platforms, setting a benchmark for solo-authored independent successes later echoed by [[Balatro]].`,
+  },
+  {
+    slug: 'hollow-knight',
+    title: 'Hollow Knight',
+    subtitle: '2017 Metroidvania action-adventure game',
+    genreSlug: 'metroidvania',
+    releaseYear: 2017,
+    developer: 'Team Cherry',
+    publisher: 'Team Cherry',
+    director: 'Ari Gibson, William Pellen',
+    composer: 'Christopher Larkin',
+    platforms: ['PC', 'Nintendo Switch', 'PlayStation 4', 'Xbox One'],
+    engine: 'Unity',
+    modes: 'Single-player',
+    rating: 9.4,
+    coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/367520/header.jpg',
+    coverCaption: 'Official Steam header artwork for Hollow Knight',
+    summary: 'Hollow Knight is a 2017 Metroidvania action-adventure game developed and published by independent Australian studio Team Cherry. The player controls a silent insectoid warrior exploring Hallownest, a subterranean kingdom ruined by a supernatural plague known as the Infection.',
+    content: `## Gameplay
+
+Gameplay centers on 2D side-scrolling exploration, platforming, and melee combat using a sword-like weapon called a Nail. Damaging enemies builds Soul, which mends lost health masks or fuels offensive spells. Its interconnected ability-gated map carries forward the exploration lineage of [[Super Metroid]], late-game platforming gauntlets such as the White Palace recall the precision movement challenges of [[Celeste]], and its corpse-run currency mechanic draws inspiration from [[Dark Souls]].
+
+![Hand-drawn subterranean cavern exploration in Hollow Knight](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/367520/ss_5384f9f8b96a0b9934b2bc35a4058376211636d2.600x338.jpg?t=1776125684)
+
+## Setting and plot
+
+Long before the game begins, the Pale King established the civilization of Hallownest, displacing the worship of an ancient moth deity called the Radiance. When the Radiance spread the orange Infection through dreams, the Pale King sealed the goddess inside the Black Egg Temple using a hollow Void vessel. The player's Knight descends to break the seals of the three Dreamers and confront the source of the plague.
+
+## Development and reception
+
+Funded through a 2014 Kickstarter campaign, Hollow Knight launched in February 2017 and received four free content expansions: Hidden Dreams, The Grimm Troupe, Lifeblood, and Godmaster.`,
+  },
+  {
+    slug: 'celeste',
+    title: 'Celeste',
+    subtitle: '2018 precision platform video game',
+    genreSlug: 'platformer',
+    releaseYear: 2018,
+    developer: 'Maddy Makes Games',
+    publisher: 'Maddy Makes Games',
+    director: 'Maddy Thorson',
+    composer: 'Lena Raine',
+    platforms: ['PC', 'Nintendo Switch', 'PlayStation 4', 'Xbox One'],
+    engine: 'MonoGame',
+    modes: 'Single-player',
+    rating: 9.4,
+    coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/504230/header.jpg',
+    coverCaption: 'Official Steam header artwork for Celeste',
+    summary: 'Celeste is a 2018 precision platform game developed and published by Maddy Makes Games. Players guide Madeline as she climbs Celeste Mountain through tightly tuned single-screen obstacle rooms while confronting her anxiety and self-doubt.',
+    content: `## Gameplay
+
+Madeline can jump, climb walls for a limited stamina duration, and execute a single eight-directional air dash that refreshes upon touching ground or hitting crystal pickups. Each chapter introduces a distinct spatial mechanic, including momentum traffic blocks, dream tunnels, feathers, and shifting winds. Its momentum-driven movement descends from classic platformers like [[Super Mario Bros.]], instant room respawns invite comparisons to [[Hollow Knight]] and [[Portal 2]] for room-by-room mechanical escalation, and its codebase shares the MonoGame foundation used by [[Stardew Valley]].
+
+## Setting and plot
+
+Determined to prove herself by reaching the summit of Celeste Mountain in British Columbia, Madeline encounters Theo, an optimistic traveler, an elderly hiker named Granny, and Badeline, a physical manifestation of her own panic attacks summoned by the mountain's supernatural power. Rather than defeating Badeline permanently, Madeline learns to cooperate with her to reach the peak.
+
+## Development and reception
+
+Expanded from a four-day PICO-8 game jam prototype created in 2015, Celeste launched in January 2018 with a soundtrack by Lena Raine. It won Best Independent Game and Games for Impact at The Game Awards 2018, followed by the free Chapter 9 Farewell update in September 2019.`,
+  },
+  {
+    slug: 'sekiro-shadows-die-twice',
+    title: 'Sekiro: Shadows Die Twice',
+    subtitle: '2019 action-adventure video game',
+    genreSlug: 'action-rpg',
+    releaseYear: 2019,
+    developer: 'FromSoftware',
+    publisher: 'Activision',
+    director: 'Hidetaka Miyazaki',
+    composer: 'Yuka Kitamura',
+    platforms: ['PC', 'PlayStation 4', 'Xbox One'],
+    engine: 'FromSoftware proprietary engine',
+    modes: 'Single-player',
+    rating: 9.4,
+    coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/814380/header.jpg',
+    coverCaption: 'Official Steam header artwork for Sekiro: Shadows Die Twice',
+    summary: 'Sekiro: Shadows Die Twice is a 2019 action-adventure game developed by FromSoftware and published by Activision. Set in a reimagined Sengoku-period Japan, it follows a disgraced shinobi named Wolf on a mission to rescue his kidnapped lord and avenge his clan.',
+    content: `## Gameplay
+
+Diverging from the customizable weapon builds and stamina meter of [[Dark Souls]], Sekiro centers combat on a single katana—Kusabimaru—and modular Shinobi Prosthetic tools. Sword duels revolve around timed deflections that build an enemy's Posture gauge until a decisive Deathblow opens, complemented by vertical grappling-hook traversal, stealth takedowns, and limited resurrection charges whose rhythmic pressure later informed [[Elden Ring]].
+
+## Setting and plot
+
+In late-16th-century Japan during the closing years of the Sengoku period, the Ashina clan clings to sovereignty following a violent coup. After losing his left arm and his young lord Kuro, the Divine Heir, to Ashina commander Genichiro, the shinobi known as Wolf receives a mechanical prosthetic from the Sculptor and traverses Ashina Castle, Senpou Temple, and Fountainhead Palace to sever the curse of Dragon's Heritage.
+
+## Development and reception
+
+Directed by Hidetaka Miyazaki and co-directed by Kazuhiro Hamatani, Sekiro partnered FromSoftware with international publisher Activision outside Japan and Asia. Released in March 2019, it won Game of the Year at The Game Awards 2019 and exceeded 10 million copies sold.`,
   },
   {
     slug: 'hades',
@@ -129,10 +441,13 @@ Eric Barone developed Stardew Valley solo over four and a half years, writing th
     developer: 'Supergiant Games',
     publisher: 'Supergiant Games',
     director: 'Greg Kasavin',
+    composer: 'Darren Korb',
     platforms: ['PC', 'Nintendo Switch', 'PlayStation 4', 'PlayStation 5', 'Xbox One', 'Xbox Series X/S'],
     engine: 'Supergiant proprietary engine',
     modes: 'Single-player',
     rating: 9.3,
+    coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1145360/header.jpg',
+    coverCaption: 'Official Steam header artwork for Hades',
     summary: "Hades is a 2020 roguelike action dungeon crawler developed and published by Supergiant Games. Players control Zagreus, the prince of the Greek Underworld, as he repeatedly attempts to fight his way out of his father's realm to reach Mount Olympus and uncover the truth about his mother, Persephone.",
     content: `## Gameplay
 
@@ -147,82 +462,35 @@ After learning that Nyx is not his birth mother, Zagreus resolves to escape the 
 Supergiant Games launched Hades in early access in December 2018 before releasing version 1.0 in September 2020. The game won Best Independent Game and Best Action Game at The Game Awards 2020, as well as the 2021 Hugo Award for Best Video Game.`,
   },
   {
-    slug: 'hollow-knight',
-    title: 'Hollow Knight',
-    subtitle: '2017 Metroidvania action-adventure game',
-    genreSlug: 'metroidvania',
-    releaseYear: 2017,
-    developer: 'Team Cherry',
-    publisher: 'Team Cherry',
-    director: 'Ari Gibson, William Pellen',
-    platforms: ['PC', 'Nintendo Switch', 'PlayStation 4', 'Xbox One'],
-    engine: 'Unity',
-    modes: 'Single-player',
-    rating: 9.4,
-    summary: 'Hollow Knight is a 2017 Metroidvania action-adventure game developed and published by independent Australian studio Team Cherry. The player controls a silent insectoid warrior exploring Hallownest, a subterranean kingdom ruined by a supernatural plague known as the Infection.',
+    slug: 'elden-ring',
+    title: 'Elden Ring',
+    subtitle: '2022 action role-playing video game',
+    genreSlug: 'action-rpg',
+    releaseYear: 2022,
+    developer: 'FromSoftware',
+    publisher: 'Bandai Namco Entertainment',
+    director: 'Hidetaka Miyazaki',
+    composer: 'Tsukasa Saitoh, Yuka Kitamura',
+    platforms: ['PC', 'PlayStation 4', 'PlayStation 5', 'Xbox One', 'Xbox Series X/S'],
+    engine: 'FromSoftware proprietary engine',
+    modes: 'Single-player, multiplayer',
+    rating: 9.6,
+    coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1245620/header.jpg',
+    coverCaption: 'Official Steam header artwork for Elden Ring',
+    summary: 'Elden Ring is a 2022 action role-playing game developed by FromSoftware and published by Bandai Namco Entertainment. Directed by Hidetaka Miyazaki with worldbuilding provided by fantasy writer George R. R. Martin, the game follows an exiled Tarnished warrior traversing the Lands Between to repair the shattered Elden Ring and become the Elden Lord.',
     content: `## Gameplay
 
-Gameplay centers on 2D side-scrolling exploration, platforming, and melee combat using a sword-like weapon called a Nail. Damaging enemies builds Soul, which mends lost health masks or fuels offensive spells. Late-game platforming gauntlets such as the White Palace recall the precision movement challenges of [[Celeste]], while its corpse-run currency mechanic draws inspiration from [[Dark Souls]].
+Elden Ring is played from a third-person perspective in an open-world environment divided into six main regions, including Limgrave, Liurnia of the Lakes, Caelid, and the Altus Plateau. Players navigate the overworld on foot or mounted on Torrent, a spectral steed capable of double-jumping across cliffs and spirit springs. Combat builds directly on the stamina and weapon-skill design established in [[Dark Souls]] and the stance-breaking aggression refined in [[Sekiro: Shadows Die Twice]], while rewarding non-linear discovery similar to [[Hollow Knight]].
+
+![Open-world vista across the Lands Between in Elden Ring](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1245620/ss_943bf6fe62352757d9070c1d33e50b92fe8539f1.600x338.jpg?t=1790290043)
 
 ## Setting and plot
 
-Long before the game begins, the Pale King established the civilization of Hallownest, displacing the worship of an ancient moth deity called the Radiance. When the Radiance spread the orange Infection through dreams, the Pale King sealed the goddess inside the Black Egg Temple using a hollow Void vessel. The player's Knight descends to break the seals of the three Dreamers and confront the source of the plague.
+The story takes place in the Lands Between after the destruction of the titular Elden Ring and the disappearance of Queen Marika the Eternal. Her demigod offspring claimed the shards of the ring known as Great Runes. Their resulting war, the Shattering, left the realm without a ruler. The player character is one of the Tarnished recalled by lost grace to defeat the shardbearers and enter the Erdtree at Leyndell.
 
 ## Development and reception
 
-Funded through a 2014 Kickstarter campaign, Hollow Knight launched in February 2017 and received four free content expansions: Hidden Dreams, The Grimm Troupe, Lifeblood, and Godmaster.`,
-  },
-  {
-    slug: 'celeste',
-    title: 'Celeste',
-    subtitle: '2018 precision platform video game',
-    genreSlug: 'puzzle',
-    releaseYear: 2018,
-    developer: 'Maddy Makes Games',
-    publisher: 'Maddy Makes Games',
-    director: 'Maddy Thorson',
-    platforms: ['PC', 'Nintendo Switch', 'PlayStation 4', 'Xbox One'],
-    engine: 'MonoGame',
-    modes: 'Single-player',
-    rating: 9.4,
-    summary: 'Celeste is a 2018 precision platform game developed and published by Maddy Makes Games. Players guide Madeline as she climbs Celeste Mountain through tightly tuned single-screen obstacle rooms while confronting her anxiety and self-doubt.',
-    content: `## Gameplay
-
-Madeline can jump, climb walls for a limited stamina duration, and execute a single eight-directional air dash that refreshes upon touching ground or hitting crystal pickups. Each chapter introduces a distinct spatial puzzle mechanic, including momentum traffic blocks, dream tunnels, feathers, and shifting winds. Instant room respawns keep the failure loop tight, inviting comparisons to [[Hollow Knight]] and [[Portal 2]] for room-by-room mechanical escalation, while sharing the MonoGame foundation used by [[Stardew Valley]].
-
-## Setting and plot
-
-Determined to prove herself by reaching the summit of Celeste Mountain in British Columbia, Madeline encounters Theo, an optimistic traveler, an elderly hiker named Granny, and Badeline, a physical manifestation of her own panic attacks summoned by the mountain's supernatural power. Rather than defeating Badeline permanently, Madeline learns to cooperate with her to reach the peak.
-
-## Development and reception
-
-Expanded from a four-day PICO-8 game jam prototype created in 2015, Celeste launched in January 2018 with a soundtrack by Lena Raine. It won Best Independent Game and Games for Impact at The Game Awards 2018, followed by the free Chapter 9 Farewell update in September 2019.`,
-  },
-  {
-    slug: 'portal-2',
-    title: 'Portal 2',
-    subtitle: '2011 puzzle-platform video game',
-    genreSlug: 'puzzle',
-    releaseYear: 2011,
-    developer: 'Valve',
-    publisher: 'Valve',
-    director: 'Joshua Weier',
-    platforms: ['PC', 'PlayStation 3', 'Xbox 360', 'Nintendo Switch'],
-    engine: 'Source',
-    modes: 'Single-player, cooperative multiplayer',
-    rating: 9.5,
-    summary: 'Portal 2 is a 2011 puzzle-platform game developed and published by Valve. Set in the dilapidated Aperture Science Enrichment Center after the events of the 2007 original, the game tasks players with solving spatial physics puzzles using a handheld device that links two surfaces with inter-dimensional portals.',
-    content: `## Gameplay
-
-Played from a first-person perspective, Portal 2 requires players to navigate test chambers using the Aperture Science Handheld Portal Device, which fires blue and orange oval portals onto flat surfaces coated with lunar conversion gel. Momentum is conserved between portals, and new mechanics add Thermal Discouragement Beams, Hard Light Bridges, Aerial Faith Plates, Excursion Funnels, and three colored Mobility Gels.
-
-## Setting and plot
-
-Protagonist Chell awakens from extended stasis in an overgrown Aperture Science facility, guided by a personality core named Wheatley. While attempting to escape, the pair reactivate GLaDOS. After Wheatley seizes control of the facility mainframe and banishes Chell and GLaDOS into the mid-20th-century salt mines below, Chell uncovers recordings from Aperture founder Cave Johnson and his assistant Caroline.
-
-## Development and reception
-
-Valve expanded the Portal team to over 30 developers, integrating paint mechanics from Tag: The Power of Paint alongside a dedicated two-player cooperative campaign starring Atlas and P-Body. Released in April 2011, Portal 2 received wide acclaim for its writing, voice acting, and spatial puzzle design.`,
+Production began in 2017 following the final Dark Souls III expansion. Released in February 2022, Elden Ring received universal acclaim for its world layout, combat build variety, and boss encounters.`,
   },
   {
     slug: 'baldurs-gate-3',
@@ -233,14 +501,17 @@ Valve expanded the Portal team to over 30 developers, integrating paint mechanic
     developer: 'Larian Studios',
     publisher: 'Larian Studios',
     director: 'Swen Vincke',
+    composer: 'Borislav Slavov',
     platforms: ['PC', 'PlayStation 5', 'Xbox Series X/S'],
     engine: 'Divinity 4.0',
     modes: 'Single-player, multiplayer',
     rating: 9.7,
+    coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1086940/header.jpg',
+    coverCaption: "Official Steam header artwork for Baldur's Gate 3",
     summary: "Baldur's Gate 3 is a 2023 role-playing video game developed and published by Larian Studios. Set in the Forgotten Realms campaign setting of Dungeons & Dragons, the game follows a party of adventurers infected with mind flayer tadpoles as they search for a cure across the Sword Coast and the city of Baldur's Gate.",
     content: `## Gameplay
 
-Adapting the Dungeons & Dragons 5th Edition ruleset, Baldur's Gate 3 combines real-time party exploration with turn-based tactical combat governed by initiative rolls, action economy, spell slots, and environmental surfaces. Conversations and world interactions use a visible 20-sided d20 die modified by ability scores and proficiencies. Alongside [[Elden Ring]], it set new commercial milestones for single-player role-playing games in the 2020s.
+Adapting the Dungeons & Dragons 5th Edition ruleset, Baldur's Gate 3 combines real-time party exploration with turn-based tactical combat governed by initiative rolls, action economy, spell slots, and environmental surfaces. Conversations and world interactions use a visible 20-sided d20 die modified by ability scores and proficiencies. Alongside [[The Witcher 3: Wild Hunt]] and [[Elden Ring]], it set major creative and commercial benchmarks for single-player role-playing games.
 
 ## Setting and plot
 
@@ -249,6 +520,64 @@ Taking place in 1492 DR, the narrative begins aboard a mind flayer nautiloid war
 ## Development and reception
 
 Larian Studios spent six years developing the game, operating an early access release from October 2020 until the August 2023 PC launch. It became the first game to win Game of the Year at all five major industry award ceremonies.`,
+  },
+  {
+    slug: 'alan-wake-2',
+    title: 'Alan Wake 2',
+    subtitle: '2023 survival horror video game',
+    genreSlug: 'survival-horror',
+    releaseYear: 2023,
+    developer: 'Remedy Entertainment',
+    publisher: 'Epic Games Publishing',
+    director: 'Sam Lake, Kyle Rowley',
+    composer: 'Petri Alanko',
+    platforms: ['PC', 'PlayStation 5', 'Xbox Series X/S'],
+    engine: 'Northlight Engine',
+    modes: 'Single-player',
+    rating: 9.2,
+    coverImage: 'https://upload.wikimedia.org/wikipedia/en/e/ed/Alan_Wake_2_box_art.jpg',
+    coverCaption: 'Official box art for Alan Wake 2',
+    summary: 'Alan Wake 2 is a 2023 survival horror game developed by Remedy Entertainment and published by Epic Games Publishing. Splitting its story between FBI profiler Saga Anderson and trapped novelist Alan Wake, it blends over-the-shoulder gunplay with dual-world investigation and live-action segments.',
+    content: `## Gameplay
+
+Adopting an over-the-shoulder camera and deliberate resource tension derived from [[Resident Evil 4]], Alan Wake 2 divides play between two intersecting campaigns accessible at designated break rooms. Saga Anderson gathers physical clues on a spatial Mind Place evidence board in the Pacific Northwest, while Alan Wake alters narrative scenes inside the Writer's Room to reshape the Dark Place; combat relies on focusing flashlight beams to burn away protective darkness before firing scarce ammunition.
+
+## Setting and plot
+
+Thirteen years after writer Alan Wake vanished beneath Cauldron Lake in Washington state, ritualistic murders bring FBI agents Saga Anderson and Alex Casey to Bright Falls and neighboring Watery. As manuscript pages begin rewriting local reality around the Cult of the Tree, Saga uncovers personal ties to the supernatural outbreak while Alan fights through a looping New York nightmare to escape the Dark Place.
+
+## Development and reception
+
+Directed by Sam Lake and Kyle Rowley on Remedy's Northlight Engine, Alan Wake 2 shifted the studio's earlier action-thriller formula into survival horror and integrated live-action film sequences with real-time rendering. Released in October 2023, it won Best Game Direction, Best Narrative, and Best Art Direction at The Game Awards 2023.`,
+  },
+  {
+    slug: 'balatro',
+    title: 'Balatro',
+    subtitle: '2024 roguelike deck-building video game',
+    genreSlug: 'roguelike',
+    releaseYear: 2024,
+    developer: 'LocalThunk',
+    publisher: 'Playstack',
+    director: 'LocalThunk',
+    composer: 'LouisF',
+    platforms: ['PC', 'Nintendo Switch', 'PlayStation 4', 'PlayStation 5', 'Xbox One', 'Xbox Series X/S', 'iOS', 'Android'],
+    engine: 'LÖVE',
+    modes: 'Single-player',
+    rating: 9.3,
+    coverImage: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2379780/header.jpg',
+    coverCaption: 'Official Steam header artwork for Balatro',
+    summary: 'Balatro is a 2024 poker-themed roguelike deck-building game developed by solo creator LocalThunk and published by Playstack. Players assemble poker hands modified by rule-bending Joker cards, Tarot consumables, and Planet upgrades to clear escalating score targets across randomized eight-ante runs.',
+    content: `## Gameplay
+
+Each run spans eight increasingly demanding Antes divided into Small, Big, and Boss Blinds that impose match-wide restrictions such as debuffed suits or forced hand limits. Drawn from a customizable 52-card deck, played poker hands generate base Chips multiplied by a Mult score, both amplified exponentially by up to five active Joker cards, deck-altering consumables, and shop vouchers—producing iterative run synergies comparable to action roguelikes like [[Hades]].
+
+## Setting and plot
+
+Balatro foregoes a conventional storyline or named cast, framing its sessions around a CRT-filtered tabletop presentation paired with hypnotic synth audio and surrealist Joker illustrations. Long-term progression centers on unlocking new starting decks, higher Stake difficulty tiers, and collectible card variants.
+
+## Development and reception
+
+Created over two and a half years by anonymous Canadian solo developer LocalThunk in the LÖVE framework, Balatro grew out of a card-game prototype inspired by Big Two. Released in February 2024, it sold over 5 million copies within its first year and won Best Independent Game and Best Mobile Game at The Game Awards 2024.`,
   },
 ];
 
@@ -363,7 +692,7 @@ Duo Boons combine powers from two Olympian gods during a single escape attempt, 
   });
 
   console.log(
-    `Seeded ${USER_DATA.length} users, ${GENRE_DATA.length} genres, ${GAME_DATA.length} games, 9 approved revisions, and 1 pending revision.`
+    `Seeded ${USER_DATA.length} users, ${GENRE_DATA.length} genres, ${GAME_DATA.length} games, ${GAME_DATA.length + 1} approved revisions, and 1 pending revision.`
   );
   await mongoose.disconnect();
 }
