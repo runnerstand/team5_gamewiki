@@ -1,45 +1,96 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { usePreferences } from '../context/PreferencesContext.jsx';
 
 export default function WikiSidebar({
-  games,
-  genres,
-  activeGenre,
+  games = [],
+  genres = [],
+  activeGenre = 'all',
   featuredSlug = 'elden-ring',
   backlinks = [],
   view = 'index',
+  tocHeadings = [],
+  articleSlug = '',
 }) {
-  const { user } = useAuth();
+  const { user, pendingCount, unreadNotifications } = useAuth();
+  const { language, setLanguage, t } = usePreferences();
+  const [activeHeadingId, setActiveHeadingId] = useState('');
+
+  useEffect(() => {
+    setActiveHeadingId('');
+    if (!Array.isArray(tocHeadings) || tocHeadings.length === 0) {
+      return undefined;
+    }
+    if (typeof IntersectionObserver === 'undefined') {
+      return undefined;
+    }
+
+    const elements = tocHeadings
+      .map((item) => document.getElementById(item.id))
+      .filter(Boolean);
+
+    if (elements.length === 0) {
+      return undefined;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const passed = elements.filter((el) => el.getBoundingClientRect().top <= 140);
+        if (passed.length > 0) {
+          setActiveHeadingId(passed[passed.length - 1].id);
+          return;
+        }
+        const visible = entries.find((entry) => entry.isIntersecting);
+        setActiveHeadingId(visible ? visible.target.id : '');
+      },
+      {
+        rootMargin: '0px 0px -70% 0px',
+        threshold: [0, 1],
+      }
+    );
+
+    for (const el of elements) {
+      observer.observe(el);
+    }
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [tocHeadings]);
+
+  const hasBacklinks = Array.isArray(backlinks) && backlinks.length > 0;
 
   return (
-    <aside className="mw-sidebar" aria-label="Site navigation">
-      <div className="mw-portal">
-        <h3 className="mw-portal-heading">Navigation</h3>
-        <ul className="mw-portal-list">
-          <li>
-            <Link to="/">Main page</Link>
-          </li>
-          <li>
-            <Link to={`/games/${featuredSlug}`}>Featured article</Link>
-          </li>
-          <li>
-            <Link to="/?genre=all">All encyclopedia entries</Link>
-          </li>
-          {user && (
-            <li>
-              <Link to="/games/new">Create article</Link>
-            </li>
-          )}
-        </ul>
-      </div>
-
-      {Array.isArray(backlinks) && backlinks.length > 0 && (
-        <div className="mw-portal">
-          <h3 className="mw-portal-heading">What links here</h3>
+    <aside className="mw-sidebar" aria-label={t('siteNavigation')}>
+      {Array.isArray(tocHeadings) && tocHeadings.length > 0 && (
+        <div className="mw-portal mw-portal-sticky">
+          <h3 className="mw-portal-heading">{t('contents')}</h3>
           <ul className="mw-portal-list">
-            {backlinks.map((source) => (
-              <li key={source.slug}>
-                <Link to={`/games/${source.slug}`}>{source.title}</Link>
+            <li>
+              <a
+                href="#top"
+                className={
+                  activeHeadingId === '' ? 'mw-sidebar-link mw-toc-active' : 'mw-sidebar-link'
+                }
+                onClick={() => setActiveHeadingId('')}
+              >
+                {t('top')}
+              </a>
+            </li>
+            {tocHeadings.map((item) => (
+              <li key={item.key} className={item.level === 3 ? 'mw-toc-subitem' : undefined}>
+                <a
+                  href={`#${item.id}`}
+                  className={
+                    activeHeadingId === item.id
+                      ? 'mw-sidebar-link mw-toc-active'
+                      : 'mw-sidebar-link'
+                  }
+                  onClick={() => setActiveHeadingId(item.id)}
+                >
+                  {item.heading}
+                </a>
               </li>
             ))}
           </ul>
@@ -47,14 +98,29 @@ export default function WikiSidebar({
       )}
 
       <div className="mw-portal">
-        <h3 className="mw-portal-heading">Browse by Genre</h3>
+        <h3 className="mw-portal-heading">{t('navigation')}</h3>
+        <ul className="mw-portal-list">
+          <li>
+            <Link to="/">{t('mainPage')}</Link>
+          </li>
+          <li>
+            <Link to="/?view=timeline">{t('evolutionTimeline')}</Link>
+          </li>
+          <li>
+            <Link to={`/games/${featuredSlug}`}>{t('featuredArticle')}</Link>
+          </li>
+        </ul>
+      </div>
+
+      <div className="mw-portal">
+        <h3 className="mw-portal-heading">{t('browseByGenre')}</h3>
         <ul className="mw-portal-list">
           <li>
             <Link
               to={view === 'timeline' ? '/?view=timeline' : '/?genre=all'}
               className={activeGenre === 'all' ? 'mw-sidebar-link active' : 'mw-sidebar-link'}
             >
-              All genres ({games.length})
+              {t('allGenres')} ({games.length})
             </Link>
           </li>
           {genres.map((genre) => (
@@ -71,6 +137,102 @@ export default function WikiSidebar({
               </Link>
             </li>
           ))}
+        </ul>
+      </div>
+
+      <div className="mw-portal">
+        <h3 className="mw-portal-heading">{t('community')}</h3>
+        <ul className="mw-portal-list">
+          {user ? (
+            <>
+              <li>
+                <Link to="/games/new">{t('createArticle')}</Link>
+              </li>
+              <li>
+                <Link to="/notifications">
+                  {t('notifications')} ({unreadNotifications})
+                </Link>
+              </li>
+              {user.role === 'admin' && (
+                <>
+                  <li>
+                    <Link to="/admin/review">
+                      {t('reviewQueue')} ({pendingCount})
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/admin/genres">{t('manageGenres')}</Link>
+                  </li>
+                  <li>
+                    <Link to="/admin/users">{t('manageUsers')}</Link>
+                  </li>
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              <li>
+                <Link to="/register">{t('createAccount')}</Link>
+              </li>
+              <li>
+                <Link to="/login">{t('logIn')}</Link>
+              </li>
+            </>
+          )}
+        </ul>
+      </div>
+
+      <div className="mw-portal">
+        <h3 className="mw-portal-heading">{t('tools')}</h3>
+        <ul className="mw-portal-list">
+          {hasBacklinks && (
+            <li>
+              <span className="mw-tools-subheading">{t('whatLinksHere')}</span>
+              <ul className="mw-portal-sublist">
+                {backlinks.map((source) => (
+                  <li key={source.slug}>
+                    <Link to={`/games/${source.slug}`}>{source.title}</Link>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          )}
+          {articleSlug && (
+            <li>
+              <Link to={`/games/${articleSlug}/history`}>{t('viewHistory')}</Link>
+            </li>
+          )}
+          <li>
+            <button type="button" className="mw-link-button" onClick={() => window.print()}>
+              {t('printArticle')}
+            </button>
+          </li>
+        </ul>
+      </div>
+
+      <div className="mw-portal">
+        <h3 className="mw-portal-heading">{t('languages')}</h3>
+        <ul className="mw-portal-list mw-lang-list">
+          <li>
+            <button
+              type="button"
+              className={language === 'en' ? 'mw-lang-btn active' : 'mw-lang-btn'}
+              aria-pressed={language === 'en'}
+              onClick={() => setLanguage('en')}
+            >
+              English
+            </button>
+          </li>
+          <li>
+            <button
+              type="button"
+              className={language === 'vi' ? 'mw-lang-btn active' : 'mw-lang-btn'}
+              aria-pressed={language === 'vi'}
+              onClick={() => setLanguage('vi')}
+            >
+              Tiếng Việt
+            </button>
+          </li>
         </ul>
       </div>
     </aside>

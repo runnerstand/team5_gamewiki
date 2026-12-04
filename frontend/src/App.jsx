@@ -1,7 +1,11 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import Navbar from './components/Navbar.jsx';
-import WikiMarkdown, { hasSpoilerSection, splitMarkdownSections } from './components/WikiMarkdown.jsx';
+import WikiMarkdown, {
+  extractArticleHeadings,
+  hasSpoilerSection,
+  splitMarkdownSections,
+} from './components/WikiMarkdown.jsx';
 import WikiSidebar from './components/WikiSidebar.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 import { apiFetch } from './lib/api.js';
@@ -81,8 +85,13 @@ function LeadParagraph({ game }) {
 
 function MainPortalPage({ games, genres, genreRecords, loading, error }) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [search, setSearch] = useState('');
+  const urlSearch = searchParams.get('search') || '';
+  const [search, setSearch] = useState(urlSearch);
   const [sort, setSort] = useState('year_desc');
+
+  useEffect(() => {
+    setSearch(urlSearch);
+  }, [urlSearch]);
 
   const rawGenre = searchParams.get('genre') || 'all';
   const selectedGenre = genres.includes(rawGenre) ? rawGenre : 'all';
@@ -115,13 +124,21 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
     })
     .sort(SORT_COMPARATORS[sort]);
 
-  function updateSearchQuery(nextGenre, nextView, nextCreditFilters = activeCreditFilters) {
+  function updateSearchQuery(
+    nextGenre,
+    nextView,
+    nextCreditFilters = activeCreditFilters,
+    nextSearch = urlSearch
+  ) {
     const nextParams = {};
     if (nextGenre && nextGenre !== 'all') {
       nextParams.genre = nextGenre;
     }
     if (nextView === 'timeline') {
       nextParams.view = 'timeline';
+    }
+    if (nextSearch) {
+      nextParams.search = nextSearch;
     }
     for (const { key, value } of nextCreditFilters) {
       if (value) {
@@ -146,14 +163,14 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
   function handleResetFilters() {
     setSearch('');
     setSort('year_desc');
-    updateSearchQuery('all', view, []);
+    updateSearchQuery('all', view, [], '');
   }
 
   if (loading) {
     return (
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" view={view} />
-        <main className="mw-sheet">
+        <main id="main-content" className="mw-sheet">
           <div className="mw-empty-state">Loading GameVault encyclopedia...</div>
         </main>
       </div>
@@ -164,7 +181,7 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
     return (
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" view={view} />
-        <main className="mw-sheet">
+        <main id="main-content" className="mw-sheet">
           <div className="mw-message-box mw-error-box" role="alert">
             <p>Could not load articles from the backend API ({error}).</p>
             <p>Confirm the Express server is running on port 5000.</p>
@@ -181,7 +198,7 @@ function MainPortalPage({ games, genres, genreRecords, loading, error }) {
   return (
     <div className="mw-frame">
       <WikiSidebar games={games} genres={genres} activeGenre={selectedGenre} view={view} />
-      <main className="mw-sheet">
+      <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
           <span className="mw-tab active">Main Page</span>
         </div>
@@ -477,7 +494,7 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
     return (
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" />
-        <main className="mw-sheet">
+        <main id="main-content" className="mw-sheet">
           <div className="mw-empty-state">Loading article...</div>
         </main>
       </div>
@@ -488,7 +505,7 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
     return (
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" />
-        <main className="mw-sheet">
+        <main id="main-content" className="mw-sheet">
           <div className="mw-message-box mw-error-box" role="alert">
             <p>Could not load article ({fetchError}).</p>
             <p>
@@ -504,7 +521,7 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
     return (
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" />
-        <main className="mw-sheet">
+        <main id="main-content" className="mw-sheet">
           <div className="mw-tabs">
             <span className="mw-tab active">Article</span>
             <Link to="/" className="mw-tab-link">
@@ -535,6 +552,7 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
   }
 
   const headings = splitMarkdownSections(game.content).filter((section) => section.heading !== null);
+  const tocHeadings = extractArticleHeadings(game.content);
   const platforms = Array.isArray(game.platforms) ? game.platforms.filter(Boolean) : [];
   const creditLinkRow = (key, label, value) => ({
     label,
@@ -570,8 +588,10 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
         genres={genres}
         activeGenre={game.genre?.name || 'all'}
         backlinks={game.backlinks}
+        tocHeadings={tocHeadings}
+        articleSlug={game.slug}
       />
-      <main className="mw-sheet">
+      <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
           <span className="mw-tab active">Article</span>
           <div className="mw-tabs-group">
@@ -714,7 +734,7 @@ function NotFoundPage({ games, genres }) {
   return (
     <div className="mw-frame">
       <WikiSidebar games={games} genres={genres} activeGenre="all" />
-      <main className="mw-sheet">
+      <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
           <span className="mw-tab active">Special page</span>
           <Link to="/" className="mw-tab-link">
@@ -766,8 +786,8 @@ export default function App() {
       : Array.from(new Set(games.map((g) => g.genre?.name).filter(Boolean)));
 
   return (
-    <div className="mw-root">
-      <Navbar />
+    <div id="top" className="mw-root">
+      <Navbar games={games} />
       <Routes>
         <Route
           path="/"
