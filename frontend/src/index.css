@@ -1019,7 +1019,7 @@ a:hover {
 }
 
 .mw-spoiler-box {
-  position: relative;
+  display: grid;
   min-height: 4.5rem;
   overflow: hidden;
   border: 1px solid var(--mw-border-light);
@@ -1029,6 +1029,7 @@ a:hover {
 }
 
 .mw-spoiler-content {
+  grid-area: 1 / 1;
   filter: blur(6px);
   user-select: none;
   pointer-events: none;
@@ -1039,8 +1040,8 @@ a:hover {
 }
 
 .mw-spoiler-overlay {
-  position: absolute;
-  inset: 0;
+  grid-area: 1 / 1;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1050,8 +1051,6 @@ a:hover {
 
 .mw-spoiler-reveal-btn {
   background-color: var(--mw-bg-sheet);
-  color: var(--mw-text);
-  border: 1px solid var(--mw-border);
   padding: 0.35rem 0.75rem;
   font-weight: 600;
   max-width: 100%;

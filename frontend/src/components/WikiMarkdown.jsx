@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import { renderWikiLinksToMarkdown, slugifyHeading } from '../utils/wikilinks.js';
 
-export const SPOILER_HEADING_PATTERN = /plot|story|lore|ending|narrative|spoiler/i;
+export const SPOILER_HEADING_PATTERN =
+  /\b(?:(?:sub)?plots?|(?:back)?stor(?:y|ies|ylines?)|lore|endings?|narratives?|spoilers?)\b/i;
 
 export function splitMarkdownSections(content) {
   const lines = String(content || '').split(/\r?\n/);
@@ -74,20 +75,18 @@ export default function WikiMarkdown({
   games = [],
   user,
   spoilerFree = false,
-  articleKey = '',
 }) {
   const [revealedKeys, setRevealedKeys] = useState({});
 
   useEffect(() => {
     setRevealedKeys({});
-  }, [articleKey, spoilerFree]);
+  }, [spoilerFree]);
+
+  const shieldedComponents = {
+    a: ({ children }) => <span>{children}</span>,
+  };
 
   const markdownComponents = {
-    h2: ({ children }) => (
-      <h2 id={slugifyHeading(children)} className="mw-section-heading">
-        {children}
-      </h2>
-    ),
     a: ({ href, children }) => {
       if (!href || !href.startsWith('/games/')) {
         return <a href={href}>{children}</a>;
@@ -125,7 +124,11 @@ export default function WikiMarkdown({
           );
         }
 
-        const isShielded = spoilerFree && section.isSpoiler && !revealedKeys[section.key];
+        const isShielded =
+          spoilerFree &&
+          section.isSpoiler &&
+          Boolean(section.body.trim()) &&
+          !revealedKeys[section.key];
 
         return (
           <Fragment key={section.key}>
@@ -134,8 +137,8 @@ export default function WikiMarkdown({
             </h2>
             {isShielded ? (
               <div className="mw-spoiler-box">
-                <div className="mw-spoiler-content" aria-hidden="true">
-                  <ReactMarkdown components={markdownComponents}>
+                <div className="mw-spoiler-content" aria-hidden="true" inert="">
+                  <ReactMarkdown components={shieldedComponents}>
                     {renderWikiLinksToMarkdown(section.body)}
                   </ReactMarkdown>
                 </div>

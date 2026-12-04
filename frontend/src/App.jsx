@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import Navbar from './components/Navbar.jsx';
-import WikiMarkdown from './components/WikiMarkdown.jsx';
+import WikiMarkdown, { splitMarkdownSections } from './components/WikiMarkdown.jsx';
 import WikiSidebar from './components/WikiSidebar.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 import { apiFetch } from './lib/api.js';
@@ -9,14 +9,12 @@ import { LoginPage, RegisterPage } from './pages/AuthPages.jsx';
 import ArticleEditorPage from './pages/ArticleEditorPage.jsx';
 import ArticleHistoryPage from './pages/ArticleHistoryPage.jsx';
 import { AdminGenresPage, AdminReviewPage } from './pages/AdminPages.jsx';
-import { slugifyHeading } from './utils/wikilinks.js';
 
 const FEATURED_GAME_SLUG = 'elden-ring';
 const SPOILER_FREE_STORAGE_KEY = 'gamevault-spoiler-free';
 
 function getInitialSpoilerFree() {
-  const saved = localStorage.getItem(SPOILER_FREE_STORAGE_KEY);
-  return saved === null ? true : saved === 'true';
+  return localStorage.getItem(SPOILER_FREE_STORAGE_KEY) !== 'false';
 }
 
 const SORT_COMPARATORS = {
@@ -26,9 +24,7 @@ const SORT_COMPARATORS = {
 };
 
 function groupGamesByDecade(entries) {
-  const sorted = [...entries].sort(
-    (a, b) => a.releaseYear - b.releaseYear || a.title.localeCompare(b.title)
-  );
+  const sorted = [...entries].sort(SORT_COMPARATORS.year_asc);
   const byDecade = new Map();
   for (const game of sorted) {
     const decade = `${Math.floor(game.releaseYear / 10) * 10}s`;
@@ -38,16 +34,6 @@ function groupGamesByDecade(entries) {
     byDecade.get(decade).push(game);
   }
   return Array.from(byDecade, ([decade, items]) => ({ decade, items }));
-}
-
-function extractHeadings(markdown) {
-  return String(markdown || '')
-    .split('\n')
-    .filter((line) => line.startsWith('## '))
-    .map((line) => {
-      const heading = line.slice(3).trim();
-      return { id: slugifyHeading(heading), heading };
-    });
 }
 
 function LeadParagraph({ game }) {
@@ -62,7 +48,7 @@ function LeadParagraph({ game }) {
   return <p className="mw-lead">{game.summary}</p>;
 }
 
-function MainPortalPage({ games, genres, genreRecords = [], loading, error }) {
+function MainPortalPage({ games, genres, genreRecords, loading, error }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('year_desc');
@@ -256,7 +242,7 @@ function MainPortalPage({ games, genres, genreRecords = [], loading, error }) {
               </button>
             </div>
           ) : view === 'timeline' ? (
-            <div className="mw-timeline-view">
+            <>
               {selectedGenre !== 'all' && (
                 <div className="mw-timeline-genre-callout">
                   <h3>History &amp; evolution of {selectedGenre}</h3>
@@ -272,9 +258,7 @@ function MainPortalPage({ games, genres, genreRecords = [], loading, error }) {
                       const metaParts = [
                         game.developer,
                         game.engine,
-                        Array.isArray(game.platforms) && game.platforms.length > 0
-                          ? game.platforms.join(', ')
-                          : '',
+                        game.platforms?.join(', '),
                       ].filter(Boolean);
 
                       return (
@@ -300,7 +284,7 @@ function MainPortalPage({ games, genres, genreRecords = [], loading, error }) {
                   </ol>
                 </section>
               ))}
-            </div>
+            </>
           ) : (
             <>
               <div className="mw-table-wrap">
@@ -470,7 +454,7 @@ function ArticlePage({ games, genres, onArticlesChanged, spoilerFree }) {
     );
   }
 
-  const headings = extractHeadings(game.content);
+  const headings = splitMarkdownSections(game.content).filter((section) => section.heading !== null);
   const infoboxRows = [
     ['Developer', game.developer],
     ['Publisher', game.publisher],
@@ -566,7 +550,7 @@ function ArticlePage({ games, genres, onArticlesChanged, spoilerFree }) {
               <div className="wiki-toc-title">Contents</div>
               <ol className="wiki-toc-list">
                 {headings.map((item, index) => (
-                  <li key={item.id}>
+                  <li key={item.key}>
                     <a href={`#${item.id}`}>
                       <span className="wiki-toc-num">{index + 1}</span> {item.heading}
                     </a>
@@ -578,11 +562,11 @@ function ArticlePage({ games, genres, onArticlesChanged, spoilerFree }) {
 
           <div className="mw-article-section">
             <WikiMarkdown
+              key={game.slug}
               content={game.content}
               games={games}
               user={user}
               spoilerFree={spoilerFree}
-              articleKey={game.slug}
             />
           </div>
         </div>
