@@ -421,6 +421,27 @@ router.post(
   }
 );
 
+router.delete('/:slug/permanent', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const game = await Game.findOne({ slug: req.params.slug });
+    if (!game) {
+      return res.status(404).json({ status: 'error', message: 'Article not found' });
+    }
+
+    if (!game.archived) {
+      return res
+        .status(409)
+        .json({ status: 'error', message: 'Only archived articles can be permanently deleted' });
+    }
+
+    await Revision.deleteMany({ article: game._id });
+    await Game.deleteOne({ _id: game._id });
+    res.status(200).json({ status: 'ok', message: 'Article permanently deleted' });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.delete('/:slug', requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
     const game = await Game.findOne({ slug: req.params.slug });

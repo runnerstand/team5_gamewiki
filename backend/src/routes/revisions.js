@@ -2,6 +2,7 @@ import express from 'express';
 import { body, param } from 'express-validator';
 import Game from '../models/Game.js';
 import Revision, { pickSnapshot } from '../models/Revision.js';
+import Notification from '../models/Notification.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { handleValidation } from '../middleware/validate.js';
 import { applySnapshotToGame } from '../utils/articles.js';
@@ -59,6 +60,18 @@ router.post(
       revision.reviewedBy = req.user._id;
       await revision.save();
 
+      await Notification.create({
+        recipient: revision.editor,
+        type: 'revision_approved',
+        articleSlug: game.slug,
+        articleTitle: game.title,
+        revisionNumber: revision.revisionNumber,
+        message: `Your revision #${revision.revisionNumber} on ${game.title} was approved and published.`.slice(
+          0,
+          400
+        ),
+      });
+
       res.status(200).json({ status: 'ok', game: populatedGame, revision });
     } catch (error) {
       next(error);
@@ -96,6 +109,20 @@ router.post(
       revision.reviewedBy = req.user._id;
       revision.rejectReason = req.body.rejectReason;
       await revision.save();
+
+      const article = await Game.findById(revision.article).select('slug title').lean();
+      await Notification.create({
+        recipient: revision.editor,
+        type: 'revision_rejected',
+        articleSlug: article?.slug || '',
+        articleTitle: article?.title || 'Article',
+        revisionNumber: revision.revisionNumber,
+        message:
+          `Your revision #${revision.revisionNumber} on ${article?.title || 'an article'} was rejected: ${revision.rejectReason}`.slice(
+            0,
+            400
+          ),
+      });
 
       res.status(200).json({ status: 'ok', revision });
     } catch (error) {

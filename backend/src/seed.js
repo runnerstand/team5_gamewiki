@@ -6,6 +6,7 @@ import User from './models/User.js';
 import Genre from './models/Genre.js';
 import Game from './models/Game.js';
 import Revision, { pickSnapshot } from './models/Revision.js';
+import Notification from './models/Notification.js';
 import { extractWikiLinks } from './utils/wikilinks.js';
 
 const USER_DATA = [
@@ -595,6 +596,12 @@ async function seed() {
         password: passwordHash,
         role: entry.role,
         bio: entry.bio,
+        isVerified: true,
+        status: 'active',
+        failedLoginAttempts: 0,
+        lockUntil: null,
+        verificationCodeHash: '',
+        verificationExpiresAt: null,
       },
       { upsert: true, new: true }
     );
@@ -689,6 +696,19 @@ Duo Boons combine powers from two Olympian gods during a single escape attempt, 
     content: hadesPendingContent,
     editSummary: 'Added Duo Boon synergy note and Hades II early access mention',
     status: 'pending',
+  });
+
+  const seededUserIds = Object.values(usersByName).map((u) => u._id);
+  await Notification.deleteMany({ recipient: { $in: seededUserIds } });
+  await Notification.create({
+    recipient: usersByName.player1._id,
+    type: 'revision_approved',
+    articleSlug: 'elden-ring',
+    articleTitle: 'Elden Ring',
+    revisionNumber: 2,
+    message:
+      'Welcome to GameVault! Your contributor account is verified and ready to propose encyclopedia edits.',
+    read: false,
   });
 
   console.log(
