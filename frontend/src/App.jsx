@@ -25,6 +25,21 @@ const SORT_COMPARATORS = {
   title_asc: (a, b) => a.title.localeCompare(b.title),
 };
 
+function groupGamesByDecade(entries) {
+  const sorted = [...entries].sort(
+    (a, b) => a.releaseYear - b.releaseYear || a.title.localeCompare(b.title)
+  );
+  const byDecade = new Map();
+  for (const game of sorted) {
+    const decade = `${Math.floor(game.releaseYear / 10) * 10}s`;
+    if (!byDecade.has(decade)) {
+      byDecade.set(decade, []);
+    }
+    byDecade.get(decade).push(game);
+  }
+  return Array.from(byDecade, ([decade, items]) => ({ decade, items }));
+}
+
 function extractHeadings(markdown) {
   return String(markdown || '')
     .split('\n')
@@ -47,13 +62,14 @@ function LeadParagraph({ game }) {
   return <p className="mw-lead">{game.summary}</p>;
 }
 
-function MainPortalPage({ games, genres, loading, error }) {
+function MainPortalPage({ games, genres, genreRecords = [], loading, error }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('year_desc');
 
   const rawGenre = searchParams.get('genre') || 'all';
   const selectedGenre = genres.includes(rawGenre) ? rawGenre : 'all';
+  const view = searchParams.get('view') === 'timeline' ? 'timeline' : 'index';
   const featuredGame = games.find((g) => g.slug === FEATURED_GAME_SLUG) || games[0];
   const query = search.trim().toLowerCase();
 
@@ -69,25 +85,35 @@ function MainPortalPage({ games, genres, loading, error }) {
     })
     .sort(SORT_COMPARATORS[sort]);
 
-  function handleGenreChange(event) {
-    const nextGenre = event.target.value;
-    if (nextGenre === 'all') {
-      setSearchParams({});
-    } else {
-      setSearchParams({ genre: nextGenre });
+  function updateSearchQuery(nextGenre, nextView) {
+    const nextParams = {};
+    if (nextGenre && nextGenre !== 'all') {
+      nextParams.genre = nextGenre;
     }
+    if (nextView === 'timeline') {
+      nextParams.view = 'timeline';
+    }
+    setSearchParams(nextParams);
+  }
+
+  function handleGenreChange(event) {
+    updateSearchQuery(event.target.value, view);
+  }
+
+  function handleViewChange(nextView) {
+    updateSearchQuery(selectedGenre, nextView);
   }
 
   function handleResetFilters() {
     setSearch('');
     setSort('year_desc');
-    setSearchParams({});
+    updateSearchQuery('all', view);
   }
 
   if (loading) {
     return (
       <div className="mw-frame">
-        <WikiSidebar games={games} genres={genres} activeGenre="all" />
+        <WikiSidebar games={games} genres={genres} activeGenre="all" view={view} />
         <main className="mw-sheet">
           <div className="mw-empty-state">Loading GameVault encyclopedia...</div>
         </main>
@@ -98,7 +124,7 @@ function MainPortalPage({ games, genres, loading, error }) {
   if (error) {
     return (
       <div className="mw-frame">
-        <WikiSidebar games={games} genres={genres} activeGenre="all" />
+        <WikiSidebar games={games} genres={genres} activeGenre="all" view={view} />
         <main className="mw-sheet">
           <div className="mw-message-box mw-error-box" role="alert">
             <p>Could not load articles from the backend API ({error}).</p>
@@ -109,9 +135,13 @@ function MainPortalPage({ games, genres, loading, error }) {
     );
   }
 
+  const activeGenreRecord =
+    selectedGenre !== 'all' ? genreRecords.find((g) => g.name === selectedGenre) : null;
+  const decadeGroups = view === 'timeline' ? groupGamesByDecade(matchingGames) : [];
+
   return (
     <div className="mw-frame">
-      <WikiSidebar games={games} genres={genres} activeGenre={selectedGenre} />
+      <WikiSidebar games={games} genres={genres} activeGenre={selectedGenre} view={view} />
       <main className="mw-sheet">
         <div className="mw-tabs">
           <span className="mw-tab active">Main Page</span>
@@ -183,13 +213,38 @@ function MainPortalPage({ games, genres, loading, error }) {
               <label htmlFor="wiki-sort">Sort order</label>
               <select
                 id="wiki-sort"
-                value={sort}
+                value={view === 'timeline' ? 'year_asc' : sort}
                 onChange={(event) => setSort(event.target.value)}
+                disabled={view === 'timeline'}
               >
                 <option value="year_desc">Release year: newest first</option>
                 <option value="year_asc">Release year: oldest first</option>
                 <option value="title_asc">Title: A to Z</option>
               </select>
+            </div>
+
+            <div className="mw-control-group">
+              <span id="wiki-view-label" className="mw-control-label">
+                View
+              </span>
+              <div className="mw-view-toggle" role="group" aria-labelledby="wiki-view-label">
+                <button
+                  type="button"
+                  className={view === 'index' ? 'mw-button mw-button-active' : 'mw-button'}
+                  aria-pressed={view === 'index'}
+                  onClick={() => handleViewChange('index')}
+                >
+                  Index
+                </button>
+                <button
+                  type="button"
+                  className={view === 'timeline' ? 'mw-button mw-button-active' : 'mw-button'}
+                  aria-pressed={view === 'timeline'}
+                  onClick={() => handleViewChange('timeline')}
+                >
+                  Evolution timeline
+                </button>
+              </div>
             </div>
           </div>
 
@@ -199,6 +254,52 @@ function MainPortalPage({ games, genres, loading, error }) {
               <button type="button" className="mw-button" onClick={handleResetFilters}>
                 Reset search and filters
               </button>
+            </div>
+          ) : view === 'timeline' ? (
+            <div className="mw-timeline-view">
+              {selectedGenre !== 'all' && (
+                <div className="mw-timeline-genre-callout">
+                  <h3>History &amp; evolution of {selectedGenre}</h3>
+                  {activeGenreRecord?.description && <p>{activeGenreRecord.description}</p>}
+                </div>
+              )}
+
+              {decadeGroups.map((group) => (
+                <section key={group.decade} className="mw-timeline-decade">
+                  <h3 className="mw-timeline-decade-heading">{group.decade}</h3>
+                  <ol className="mw-timeline">
+                    {group.items.map((game) => {
+                      const metaParts = [
+                        game.developer,
+                        game.engine,
+                        Array.isArray(game.platforms) && game.platforms.length > 0
+                          ? game.platforms.join(', ')
+                          : '',
+                      ].filter(Boolean);
+
+                      return (
+                        <li key={game.slug} className="mw-timeline-item">
+                          <div className="mw-timeline-year">{game.releaseYear}</div>
+                          <div className="mw-timeline-card">
+                            <div className="mw-timeline-card-header">
+                              <Link to={`/games/${game.slug}`} className="mw-article-link">
+                                {game.title}
+                              </Link>
+                              {game.genre?.name && (
+                                <span className="mw-timeline-genre-tag">{game.genre.name}</span>
+                              )}
+                            </div>
+                            {metaParts.length > 0 && (
+                              <div className="mw-timeline-meta">{metaParts.join(' \u00b7 ')}</div>
+                            )}
+                            <p className="mw-entry-excerpt">{game.summary}</p>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </section>
+              ))}
             </div>
           ) : (
             <>
@@ -531,6 +632,7 @@ function NotFoundPage({ games, genres }) {
 
 export default function App() {
   const [games, setGames] = useState([]);
+  const [genreRecords, setGenreRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [spoilerFree, setSpoilerFree] = useState(getInitialSpoilerFree);
@@ -541,8 +643,12 @@ export default function App() {
 
   const loadGames = useCallback(async () => {
     try {
-      const data = await apiFetch('/games');
-      setGames(data);
+      const [gamesData, genresData] = await Promise.all([
+        apiFetch('/games'),
+        apiFetch('/genres'),
+      ]);
+      setGames(gamesData);
+      setGenreRecords(genresData);
       setError('');
     } catch (err) {
       setError(err.message);
@@ -555,7 +661,10 @@ export default function App() {
     loadGames();
   }, [loadGames]);
 
-  const genres = Array.from(new Set(games.map((g) => g.genre?.name).filter(Boolean)));
+  const genres =
+    genreRecords.length > 0
+      ? genreRecords.map((g) => g.name)
+      : Array.from(new Set(games.map((g) => g.genre?.name).filter(Boolean)));
 
   return (
     <div className="mw-root">
@@ -567,7 +676,13 @@ export default function App() {
         <Route
           path="/"
           element={
-            <MainPortalPage games={games} genres={genres} loading={loading} error={error} />
+            <MainPortalPage
+              games={games}
+              genres={genres}
+              genreRecords={genreRecords}
+              loading={loading}
+              error={error}
+            />
           }
         />
         <Route

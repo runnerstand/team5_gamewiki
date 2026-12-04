@@ -322,7 +322,7 @@ a:hover {
 
 .mw-controls {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
+  grid-template-columns: 2fr 1fr 1fr auto;
   gap: 0.85rem;
   background-color: var(--mw-bg-page);
   border: 1px solid var(--mw-border-light);
@@ -334,12 +334,37 @@ a:hover {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+  min-width: 0;
 }
 
-.mw-control-group label {
+.mw-control-group label,
+.mw-control-label {
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--mw-text-muted);
+}
+
+.mw-control-group input,
+.mw-control-group select {
+  width: 100%;
+  min-width: 0;
+}
+
+.mw-control-group select:disabled {
+  background-color: var(--mw-bg-box);
+  color: var(--mw-text-muted);
+  cursor: not-allowed;
+}
+
+.mw-view-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.mw-view-toggle .mw-button {
+  padding: 0.4rem 0.7rem;
+  font-size: 0.88rem;
 }
 
 .mw-control-group input,
@@ -1047,6 +1072,125 @@ a:hover {
   color: var(--mw-text-muted);
 }
 
+.mw-timeline-genre-callout {
+  background-color: var(--mw-notice-bg);
+  border: 1px solid var(--mw-notice-border);
+  border-left-width: 4px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.mw-timeline-genre-callout h3 {
+  font-family: Georgia, 'Linux Libertine', 'Times New Roman', serif;
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin: 0;
+  color: var(--mw-text);
+}
+
+.mw-timeline-genre-callout p {
+  margin: 0.35rem 0 0 0;
+  font-size: 0.9rem;
+  color: var(--mw-text);
+}
+
+.mw-timeline-decade {
+  margin-bottom: 1.5rem;
+}
+
+.mw-timeline-decade:last-child {
+  margin-bottom: 0;
+}
+
+.mw-timeline-decade-heading {
+  font-family: Georgia, 'Linux Libertine', 'Times New Roman', serif;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--mw-text);
+  margin: 0 0 0.85rem 0;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--mw-border-light);
+}
+
+.mw-timeline {
+  list-style: none;
+  margin: 0 0 0 0.5rem;
+  padding: 0 0 0 1.25rem;
+  border-left: 2px solid var(--mw-border);
+}
+
+.mw-timeline-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  gap: 0.85rem;
+  align-items: start;
+  margin-bottom: 1rem;
+}
+
+.mw-timeline-item:last-child {
+  margin-bottom: 0;
+}
+
+.mw-timeline-item::before {
+  content: '';
+  position: absolute;
+  left: calc(-1.25rem - 6px);
+  top: 0.5rem;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: var(--mw-bg-sheet);
+  border: 2px solid var(--mw-link);
+}
+
+.mw-timeline-year {
+  background-color: var(--mw-bg-box);
+  border: 1px solid var(--mw-border);
+  color: var(--mw-text);
+  font-family: Georgia, 'Linux Libertine', 'Times New Roman', serif;
+  font-weight: 700;
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  padding: 0.25rem 0.4rem;
+}
+
+.mw-timeline-card {
+  min-width: 0;
+  background-color: var(--mw-bg-page);
+  border: 1px solid var(--mw-border-light);
+  padding: 0.75rem 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.mw-timeline-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.45rem 0.75rem;
+  margin-bottom: 0.25rem;
+}
+
+.mw-timeline-genre-tag {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--mw-text-muted);
+  background-color: var(--mw-bg-box);
+  border: 1px solid var(--mw-border-light);
+  padding: 0.05rem 0.45rem;
+  white-space: nowrap;
+}
+
+.mw-timeline-meta {
+  font-size: 0.82rem;
+  color: var(--mw-text-muted);
+  margin-bottom: 0.4rem;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 768px) {
   .mw-header-right {
     align-items: flex-start;
@@ -1077,6 +1221,30 @@ a:hover {
   .mw-conflict-grid,
   .mw-inline-form {
     grid-template-columns: 1fr;
+  }
+
+  .mw-timeline {
+    margin-left: 0.25rem;
+    padding-left: 0.85rem;
+  }
+
+  .mw-timeline-item {
+    grid-template-columns: 1fr;
+    gap: 0.4rem;
+  }
+
+  .mw-timeline-item::before {
+    left: calc(-0.85rem - 6px);
+    top: 0.45rem;
+  }
+
+  .mw-timeline-year {
+    justify-self: start;
+    display: inline-block;
+  }
+
+  .mw-timeline-card {
+    padding: 0.65rem 0.75rem;
   }
 
   .wiki-infobox {

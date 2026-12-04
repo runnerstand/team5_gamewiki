@@ -7,6 +7,7 @@ export default function WikiSidebar({
   activeGenre,
   featuredSlug = 'elden-ring',
   backlinks = [],
+  view = 'index',
 }) {
   const { user } = useAuth();
 
@@ -50,7 +51,7 @@ export default function WikiSidebar({
         <ul className="mw-portal-list">
           <li>
             <Link
-              to="/?genre=all"
+              to={view === 'timeline' ? '/?view=timeline' : '/?genre=all'}
               className={activeGenre === 'all' ? 'mw-sidebar-link active' : 'mw-sidebar-link'}
             >
               All genres ({games.length})
@@ -59,7 +60,11 @@ export default function WikiSidebar({
           {genres.map((genre) => (
             <li key={genre}>
               <Link
-                to={`/?genre=${encodeURIComponent(genre)}`}
+                to={
+                  view === 'timeline'
+                    ? `/?genre=${encodeURIComponent(genre)}&view=timeline`
+                    : `/?genre=${encodeURIComponent(genre)}`
+                }
                 className={activeGenre === genre ? 'mw-sidebar-link active' : 'mw-sidebar-link'}
               >
                 {genre}
