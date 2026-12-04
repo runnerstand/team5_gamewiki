@@ -1,0 +1,477 @@
+import express from 'express';
+import mongoose from 'mongoose';
+import { body, param } from 'express-validator';
+import Game from '../models/Game.js';
+import Genre from '../models/Genre.js';
+import Revision, { pickSnapshot } from '../models/Revision.js';
+import { optionalAuth, requireAuth, requireRole, requireVerified } from '../middleware/auth.js';
+import { handleValidation } from '../middleware/validate.js';
+import { extractWikiLinks, slugify } from '../utils/wikilinks.js';
+import { applySnapshotToGame, populateGame } from '../utils/articles.js';
+
+const router = express.Router();
+
+const SORT_MAP = {
+  year_desc: { releaseYear: -1, title: 1 },
+  year_asc: { releaseYear: 1, title: 1 },
+  title_asc: { title: 1 },
+};
+
+const EXACT_FILTER_FIELDS = {
+  developer: 'developer',
+  director: 'director',
+  composer: 'composer',
+  engine: 'engine',
+  platform: 'platforms',
+};
+
+const ARTICLE_VALIDATORS = [
+  body('title').isString().trim().notEmpty().withMessage('Title is required'),
+  body('summary')
+    .isString()
+    .trim()
+    .isLength({ min: 1, max: 500 })
+    .withMessage('Summary is required and must be at most 500 characters'),
+  body('content').isString().trim().notEmpty().withMessage('Content is required'),
+  body('developer').isString().trim().notEmpty().withMessage('Developer is required'),
+  body('releaseYear')
+    .isInt({ min: 1950, max: 2100 })
+    .withMessage('Release year must be between 1950 and 2100')
+    .toInt(),
+  body('genre').isMongoId().withMessage('Valid genre ID is required'),
+  body('subtitle').optional().isString().trim(),
+  body('publisher').optional().isString().trim(),
+  body('director').optional().isString().trim(),
+  body('composer').optional().isString().trim(),
+  body('engine').optional().isString().trim(),
+  body('modes').optional().isString().trim(),
+  body('coverImage')
+    .optional()
+    .isString()
+    .trim()
+    .custom((value) => {
+      if (!value) {
+        return true;
+      }
+      let parsed;
+      try {
+        parsed = new URL(value);
+      } catch {
+        return false;
+      }
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    })
+    .withMessage('Cover image must be a valid http:// or https:// URL'),
+  body('coverCaption')
+    .optional()
+    .isString()
+    .trim()
+    .isLength({ max: 200 })
+    .withMessage('Cover caption must be at most 200 characters'),
+  body('platforms').optional().isArray().withMessage('Platforms must be an array'),
+  body('platforms.*').isString().trim(),
+];
+
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function isHiddenFromUser(game, user) {
+  return !game || (game.archived && user?.role !== 'admin');
+}
+
+function buildSnapshotPayload(bodyData) {
+  return {
+    title: bodyData.title,
+    subtitle: bodyData.subtitle || '',
+    summary: bodyData.summary,
+    content: bodyData.content,
+    coverImage: bodyData.coverImage || '',
+    coverCaption: bodyData.coverCaption || '',
+    developer: bodyData.developer,
+    publisher: bodyData.publisher || '',
+    director: bodyData.director || '',
+    composer: bodyData.composer || '',
+    engine: bodyData.engine || '',
+    modes: bodyData.modes || '',
+    releaseYear: bodyData.releaseYear,
+    platforms: Array.isArray(bodyData.platforms) ? bodyData.platforms.filter(Boolean) : [],
+    genre: bodyData.genre,
+  };
+}
+
+async function getNextRevisionNumber(articleId) {
+  const latest = await Revision.findOne({ article: articleId })
+    .sort({ revisionNumber: -1 })
+    .select('revisionNumber')
+    .lean();
+  return latest ? latest.revisionNumber + 1 : 1;
+}
+
+router.get('/', optionalAuth, async (req, res, next) => {
+  try {
+    const filter = {};
+    const includeArchived =
+      req.user?.role === 'admin' && req.query.includeArchived === 'true';
+    if (!includeArchived) {
+      filter.archived = { $ne: true };
+    }
+
+    const search = String(req.query.search || '').trim();
+    if (search) {
+      const regex = new RegExp(escapeRegex(search), 'i');
+      filter.$or = [{ title: regex }, { developer: regex }];
+    }
+
+    const genreParam = String(req.query.genre || '').trim();
+    if (genreParam && genreParam.toLowerCase() !== 'all') {
+      const genreConditions = [
+        { slug: genreParam.toLowerCase() },
+        { name: new RegExp(`^${escapeRegex(genreParam)}$`, 'i') },
+      ];
+      if (mongoose.Types.ObjectId.isValid(genreParam)) {
+        genreConditions.push({ _id: genreParam });
+      }
+      const matchedGenre = await Genre.findOne({ $or: genreConditions }).select('_id').lean();
+      if (!matchedGenre) {
+        return res.json([]);
+      }
+      filter.genre = matchedGenre._id;
+    }
+
+    for (const [paramName, fieldName] of Object.entries(EXACT_FILTER_FIELDS)) {
+      const val = String(req.query[paramName] || '').trim();
+      if (val) {
+        filter[fieldName] = new RegExp(`^${escapeRegex(val)}$`, 'i');
+      }
+    }
+
+    const sortSpec = SORT_MAP[req.query.sort] || SORT_MAP.year_desc;
+    const games = await Game.find(filter)
+      .populate('genre', 'name slug')
+      .populate('author', 'username role')
+      .sort(sortSpec);
+
+    res.json(games);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/:slug', optionalAuth, async (req, res, next) => {
+  try {
+    const game = await Game.findOne({ slug: req.params.slug })
+      .populate('genre', 'name slug')
+      .populate('author', 'username role')
+      .populate('currentRevision');
+
+    if (isHiddenFromUser(game, req.user)) {
+      return res.status(404).json({ status: 'error', message: 'Article not found' });
+    }
+
+    const [backlinks, pendingCount] = await Promise.all([
+      Game.find({
+        archived: { $ne: true },
+        links: game.slug,
+        slug: { $ne: game.slug },
+      })
+        .select('slug title -_id')
+        .sort({ title: 1 })
+        .lean(),
+      Revision.countDocuments({ article: game._id, status: 'pending' }),
+    ]);
+
+    res.json({
+      ...game.toObject(),
+      backlinks,
+      pendingCount,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post(
+  '/',
+  requireAuth,
+  requireVerified,
+  [body('slug').optional().isString().trim(), ...ARTICLE_VALIDATORS],
+  handleValidation,
+  async (req, res, next) => {
+    try {
+      const genreExists = await Genre.exists({ _id: req.body.genre });
+      if (!genreExists) {
+        return res.status(400).json({ status: 'error', message: 'Genre does not exist' });
+      }
+
+      const slug = slugify(req.body.slug || req.body.title);
+      if (!slug) {
+        return res.status(400).json({ status: 'error', message: 'Valid title or slug is required' });
+      }
+
+      const slugTaken = await Game.exists({ slug });
+      if (slugTaken) {
+        return res.status(409).json({ status: 'error', message: 'Article slug already exists' });
+      }
+
+      const snapshot = buildSnapshotPayload(req.body);
+      const links = extractWikiLinks(snapshot.content);
+
+      const game = await Game.create({
+        ...snapshot,
+        slug,
+        author: req.user._id,
+        version: 1,
+        archived: false,
+        links,
+      });
+
+      const revision = await Revision.create({
+        article: game._id,
+        revisionNumber: 1,
+        editor: req.user._id,
+        ...snapshot,
+        editSummary: 'Initial article creation',
+        status: 'approved',
+        reviewedBy: req.user._id,
+      });
+
+      game.currentRevision = revision._id;
+      await game.save();
+
+      const populated = await populateGame(game._id);
+      res.status(201).json({ game: populated, revision });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.put(
+  '/:slug',
+  requireAuth,
+  requireVerified,
+  [
+    body('baseVersion')
+      .isInt({ min: 1 })
+      .withMessage('Valid baseVersion is required')
+      .toInt(),
+    body('editSummary')
+      .isString()
+      .trim()
+      .isLength({ min: 1, max: 200 })
+      .withMessage('Edit summary is required and must be at most 200 characters'),
+    ...ARTICLE_VALIDATORS,
+  ],
+  handleValidation,
+  async (req, res, next) => {
+    try {
+      const game = await Game.findOne({ slug: req.params.slug });
+      if (isHiddenFromUser(game, req.user)) {
+        return res.status(404).json({ status: 'error', message: 'Article not found' });
+      }
+
+      if (req.body.baseVersion !== game.version) {
+        const serverGame = await populateGame(game._id);
+        return res.status(409).json({
+          status: 'conflict',
+          message: 'Edit conflict detected',
+          serverVersion: game.version,
+          serverGame,
+        });
+      }
+
+      const genreExists = await Genre.exists({ _id: req.body.genre });
+      if (!genreExists) {
+        return res.status(400).json({ status: 'error', message: 'Genre does not exist' });
+      }
+
+      const snapshot = buildSnapshotPayload(req.body);
+      const revisionNumber = await getNextRevisionNumber(game._id);
+
+      if (req.user.role === 'admin') {
+        const updatedGame = await Game.findOneAndUpdate(
+          { _id: game._id, version: req.body.baseVersion },
+          {
+            $set: {
+              ...snapshot,
+              links: extractWikiLinks(snapshot.content),
+            },
+            $inc: { version: 1 },
+          },
+          { new: true }
+        );
+
+        if (!updatedGame) {
+          const latestGame = await populateGame(game._id);
+          return res.status(409).json({
+            status: 'conflict',
+            message: 'Edit conflict detected',
+            serverVersion: latestGame.version,
+            serverGame: latestGame,
+          });
+        }
+
+        const revision = await Revision.create({
+          article: game._id,
+          revisionNumber,
+          editor: req.user._id,
+          ...snapshot,
+          editSummary: req.body.editSummary,
+          status: 'approved',
+          reviewedBy: req.user._id,
+        });
+
+        updatedGame.currentRevision = revision._id;
+        await updatedGame.save();
+
+        const populated = await populateGame(updatedGame._id);
+        return res.status(200).json({ applied: true, game: populated, revision });
+      }
+
+      const revision = await Revision.create({
+        article: game._id,
+        revisionNumber,
+        editor: req.user._id,
+        ...snapshot,
+        editSummary: req.body.editSummary,
+        status: 'pending',
+      });
+
+      res.status(202).json({
+        applied: false,
+        message: 'Edit submitted for admin review',
+        revision,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.get('/:slug/revisions', optionalAuth, async (req, res, next) => {
+  try {
+    const game = await Game.findOne({ slug: req.params.slug }).select('_id archived').lean();
+    if (isHiddenFromUser(game, req.user)) {
+      return res.status(404).json({ status: 'error', message: 'Article not found' });
+    }
+
+    const revisions = await Revision.find({ article: game._id })
+      .sort({ revisionNumber: -1, createdAt: -1 })
+      .populate('editor', 'username role')
+      .populate('reviewedBy', 'username')
+      .populate('genre', 'name slug');
+
+    res.json(revisions);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post(
+  '/:slug/revert/:revisionId',
+  requireAuth,
+  [param('revisionId').isMongoId().withMessage('Valid revision ID is required')],
+  handleValidation,
+  async (req, res, next) => {
+    try {
+      const game = await Game.findOne({ slug: req.params.slug });
+      if (isHiddenFromUser(game, req.user)) {
+        return res.status(404).json({ status: 'error', message: 'Article not found' });
+      }
+
+      const isAllowed =
+        req.user.role === 'admin' || game.author.toString() === req.user._id.toString();
+      if (!isAllowed) {
+        return res.status(403).json({ status: 'error', message: 'Insufficient permissions' });
+      }
+
+      const target = await Revision.findOne({
+        _id: req.params.revisionId,
+        article: game._id,
+      });
+      if (!target) {
+        return res.status(404).json({ status: 'error', message: 'Revision not found' });
+      }
+      if (target.status !== 'approved') {
+        return res.status(409).json({
+          status: 'error',
+          message: 'Only approved revisions can be reverted to',
+        });
+      }
+
+      const snapshot = pickSnapshot(target);
+      const revisionNumber = await getNextRevisionNumber(game._id);
+
+      const revision = await Revision.create({
+        article: game._id,
+        revisionNumber,
+        editor: req.user._id,
+        ...snapshot,
+        editSummary: `Reverted to revision #${target.revisionNumber}`,
+        status: 'approved',
+        reviewedBy: req.user._id,
+      });
+
+      const populated = await applySnapshotToGame(game, snapshot, revision._id);
+      res.status(200).json({ game: populated, revision });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.delete('/:slug/permanent', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const game = await Game.findOne({ slug: req.params.slug });
+    if (!game) {
+      return res.status(404).json({ status: 'error', message: 'Article not found' });
+    }
+
+    if (!game.archived) {
+      return res
+        .status(409)
+        .json({ status: 'error', message: 'Only archived articles can be permanently deleted' });
+    }
+
+    await Revision.deleteMany({ article: game._id });
+    await Game.deleteOne({ _id: game._id });
+    res.status(200).json({ status: 'ok', message: 'Article permanently deleted' });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete('/:slug', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const game = await Game.findOne({ slug: req.params.slug });
+    if (!game) {
+      return res.status(404).json({ status: 'error', message: 'Article not found' });
+    }
+
+    game.archived = true;
+    await game.save();
+    const populated = await populateGame(game._id);
+    res.status(200).json({ status: 'ok', message: 'Article archived', game: populated });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/:slug/restore', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const game = await Game.findOne({ slug: req.params.slug });
+    if (!game) {
+      return res.status(404).json({ status: 'error', message: 'Article not found' });
+    }
+
+    game.archived = false;
+    await game.save();
+    const populated = await populateGame(game._id);
+    res.status(200).json({ status: 'ok', message: 'Article restored', game: populated });
+  } catch (error) {
+    next(error);
+  }
+});
+
+export default router;

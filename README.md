@@ -1,14 +1,34 @@
 # GameVault
 
-GameVault is a full-stack video game encyclopedia built with React, Vite, Node.js, Express, and MongoDB. Each game entry combines a wiki-style metadata infobox with a Markdown article body, backed by relational Mongoose schemas for users, genres, and games.
+GameVault is a full-stack video game encyclopedia built with React, Vite, Node.js, Express, and MongoDB. Articles pair a MediaWiki infobox and table of contents with Markdown prose, `[[wikilink]]` cross-references, revision history diffs, and a moderated editing queue.
 
-Read [FUNCTIONAL_SPECIFICATION.md](./FUNCTIONAL_SPECIFICATION.md) for the role matrix, collection schemas, feature requirements, and REST API specification.
+Read [FUNCTIONAL_SPECIFICATION.md](./FUNCTIONAL_SPECIFICATION.md) for the role matrix, collection schemas, and REST API specification.
 
 ## Tech stack
 
-- **Frontend:** React 18, Vite, React Router (`react-router-dom`), `react-markdown`, plain JavaScript (ES Modules)
-- **Backend:** Node.js, Express, Mongoose, `bcrypt`, `jsonwebtoken`, `express-validator`, `cors`, `dotenv`, plain JavaScript (`"type": "module"`)
-- **Database:** MongoDB (`users`, `genres`, and `games` collections with `ObjectId` references)
+The application uses these core packages across the client, server, and database layers:
+
+- **Frontend:** React 18, Vite, React Router (`react-router-dom`), `react-markdown`, `diff`, and plain JavaScript (ES Modules).
+- **Backend:** Node.js, Express, Mongoose, `bcrypt`, `jsonwebtoken`, `express-validator`, `nodemailer`, `cors`, `dotenv`, and plain JavaScript (`"type": "module"`).
+- **Database:** MongoDB storing `users`, `genres`, `games`, `revisions`, and `notifications` collections connected by `ObjectId` references.
+
+## Features
+
+GameVault supports these encyclopedia and moderation workflows:
+
+- **Hardened authentication and email verification:** Registration issues a 6-digit OTP (delivered via SMTP or console fallback in development), login enforces a 15-minute lockout after 5 failed attempts, and suspended accounts are blocked (`403`).
+- **Notifications and contributor profiles:** Moderation approvals, rejections, and account status updates populate `/notifications`, and public `/users/:username` pages display contributor stats, bio, avatar, and recent edits.
+- **Admin user and archive controls:** Administrators promote, demote, suspend, or reactivate users and restore or permanently delete archived articles from `/admin/users`.
+- **Catalog search, filtering, and sorting:** Visitors filter games by title or developer keyword, filter by genre or credit, and sort by release year or title.
+- **Evolution timeline:** The `/?view=timeline` toggle arranges matching games chronologically by decade with cover thumbnails and a **History & evolution** callout when a genre is selected.
+- **Spoiler-free mode:** A header toggle persisted in `localStorage` blurs plot, story, lore, and ending sections until revealed individually while keeping table of contents headings visible.
+- **Cover art and captioned figures:** Articles display verified infobox cover art with a text-plate fallback and render inline Markdown images in bordered Wikipedia figure frames.
+- **Clickable Infobox credits:** Selecting a game's developer, director, composer, engine, or platform opens the timeline filtered to matching entries.
+- **Light and dark MediaWiki themes:** Readers switch between light and dark palettes from the header, and the choice persists in `localStorage`.
+- **Revision history and line diffs:** The `/games/:slug/history` page lists every snapshot, compares any two revisions line by line, and lets authors or admins revert to older approved versions.
+- **Moderation queue:** Edits from regular users enter `/admin/review` (`202 Accepted`) for admin approval or rejection with a required reason, whereas admin edits publish directly (`200 OK`).
+- **Optimistic edit conflict detection:** Sending a stale `baseVersion` returns `409 Conflict`, and the editor displays side-by-side server and local text panes for merging.
+- **Internal wikilinks and red links:** Existing `[[wikilink]]` targets link in blue and populate **What links here** backlinks. Missing targets appear as red links that prefill `/games/new?title=...` for logged-in contributors.
 
 ## Folder structure
 
@@ -23,10 +43,28 @@ GameVault/
 │   └── src/
 │       ├── config/
 │       │   └── db.js
+│       ├── middleware/
+│       │   ├── auth.js
+│       │   └── validate.js
 │       ├── models/
 │       │   ├── Game.js
 │       │   ├── Genre.js
-│       │   └── User.js
+│       │   ├── Notification.js
+│       │   ├── Revision.js
+│       │   ├── User.js
+│       │   └── snapshot.js
+│       ├── routes/
+│       │   ├── auth.js
+│       │   ├── games.js
+│       │   ├── genres.js
+│       │   ├── notifications.js
+│       │   ├── revisions.js
+│       │   └── users.js
+│       ├── utils/
+│       │   ├── articles.js
+│       │   ├── mailer.js
+│       │   └── wikilinks.js
+│       ├── seed.js
 │       └── server.js
 └── frontend/
     ├── .env.example
@@ -34,6 +72,24 @@ GameVault/
     ├── package.json
     ├── vite.config.js
     └── src/
+        ├── components/
+        │   ├── DiffViewer.jsx
+        │   ├── Navbar.jsx
+        │   ├── WikiMarkdown.jsx
+        │   └── WikiSidebar.jsx
+        ├── context/
+        │   └── AuthContext.jsx
+        ├── lib/
+        │   └── api.js
+        ├── pages/
+        │   ├── AdminPages.jsx
+        │   ├── ArticleEditorPage.jsx
+        │   ├── ArticleHistoryPage.jsx
+        │   ├── AuthPages.jsx
+        │   ├── NotificationsPage.jsx
+        │   └── UserProfilePage.jsx
+        ├── utils/
+        │   └── wikilinks.js
         ├── App.jsx
         ├── index.css
         └── main.jsx
@@ -44,32 +100,19 @@ GameVault/
 ### Prerequisites
 
 - Node.js 18 or newer
-- MongoDB running locally on `mongodb://127.0.0.1:27017/gamevault` or a MongoDB Atlas connection string (the backend server still boots and reports `dbState: "disconnected"` on `/api/health` if MongoDB is offline)
+- MongoDB running locally (`mongodb://127.0.0.1:27017/gamevault`) or a MongoDB Atlas connection string
 
-### 1. Configure and start the backend
+### 1. Configure, seed, and start the backend
 
 ```bash
 cd backend
 cp .env.example .env
 npm install
+npm run seed
 npm run dev
 ```
 
-The API server listens on `http://localhost:5000`. Verify the health endpoint:
-
-```bash
-curl http://localhost:5000/api/health
-```
-
-Expected response:
-
-```json
-{
-  "status": "ok",
-  "service": "gamevault-api",
-  "dbState": "connected"
-}
-```
+Update `MONGODB_URI` and `JWT_SECRET` in `backend/.env` before running `npm run seed` if you connect to MongoDB Atlas. Optional SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) enable real verification emails via Nodemailer; leaving them blank logs 6-digit verification codes to the backend console and displays a development preview banner on `/verify-email`. The API server listens on `http://localhost:5000`.
 
 ### 2. Configure and start the frontend
 
@@ -82,13 +125,21 @@ npm install
 npm run dev
 ```
 
-Open the URL printed by Vite (typically `http://localhost:5173`). The navigation bar displays links for all Phase 1 and Phase 2 routes (`/`, `/games/:slug`, `/games/new`, `/login`, `/register`, `/admin/genres`) alongside a live status badge polling `GET /api/health`.
+Open the URL printed by Vite (`http://localhost:5173`).
 
 ### 3. Production build check
-
-To verify the frontend compiles for production:
 
 ```bash
 cd frontend
 npm run build
 ```
+
+## Seeded demo accounts
+
+Running `npm run seed` populates 9 genres, 18 games, 19 approved revisions, 1 pending revision, and 3 demo accounts:
+
+| Role | Email | Password |
+| :--- | :--- | :--- |
+| Admin | `archivist@gamevault.local` | `archivist123` |
+| User | `player1@gamevault.local` | `player123` |
+| User | `curator2@gamevault.local` | `curator123` |
