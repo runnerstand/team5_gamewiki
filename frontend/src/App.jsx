@@ -12,6 +12,12 @@ import { AdminGenresPage, AdminReviewPage } from './pages/AdminPages.jsx';
 import { slugifyHeading } from './utils/wikilinks.js';
 
 const FEATURED_GAME_SLUG = 'elden-ring';
+const SPOILER_FREE_STORAGE_KEY = 'gamevault-spoiler-free';
+
+function getInitialSpoilerFree() {
+  const saved = localStorage.getItem(SPOILER_FREE_STORAGE_KEY);
+  return saved === null ? true : saved === 'true';
+}
 
 const SORT_COMPARATORS = {
   year_desc: (a, b) => b.releaseYear - a.releaseYear || a.title.localeCompare(b.title),
@@ -249,7 +255,7 @@ function MainPortalPage({ games, genres, loading, error }) {
   );
 }
 
-function ArticlePage({ games, genres, onArticlesChanged }) {
+function ArticlePage({ games, genres, onArticlesChanged, spoilerFree }) {
   const { slug } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -470,7 +476,13 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
           )}
 
           <div className="mw-article-section">
-            <WikiMarkdown content={game.content} games={games} user={user} />
+            <WikiMarkdown
+              content={game.content}
+              games={games}
+              user={user}
+              spoilerFree={spoilerFree}
+              articleKey={game.slug}
+            />
           </div>
         </div>
 
@@ -521,6 +533,11 @@ export default function App() {
   const [games, setGames] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [spoilerFree, setSpoilerFree] = useState(getInitialSpoilerFree);
+
+  useEffect(() => {
+    localStorage.setItem(SPOILER_FREE_STORAGE_KEY, String(spoilerFree));
+  }, [spoilerFree]);
 
   const loadGames = useCallback(async () => {
     try {
@@ -542,7 +559,10 @@ export default function App() {
 
   return (
     <div className="mw-root">
-      <Navbar />
+      <Navbar
+        spoilerFree={spoilerFree}
+        onToggleSpoilerFree={() => setSpoilerFree((prev) => !prev)}
+      />
       <Routes>
         <Route
           path="/"
@@ -570,7 +590,14 @@ export default function App() {
         />
         <Route
           path="/games/:slug"
-          element={<ArticlePage games={games} genres={genres} onArticlesChanged={loadGames} />}
+          element={
+            <ArticlePage
+              games={games}
+              genres={genres}
+              onArticlesChanged={loadGames}
+              spoilerFree={spoilerFree}
+            />
+          }
         />
         <Route path="/login" element={<LoginPage games={games} genres={genres} />} />
         <Route path="/register" element={<RegisterPage games={games} genres={genres} />} />

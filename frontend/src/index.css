@@ -982,6 +982,71 @@ a:hover {
   color: var(--mw-red-link);
 }
 
+.mw-spoiler-toggle.active {
+  background-color: var(--mw-notice-bg);
+  border-color: var(--mw-notice-border);
+  color: var(--mw-text);
+  font-weight: 600;
+}
+
+.mw-spoiler-toggle.active:hover {
+  background-color: var(--mw-bg-box);
+}
+
+.mw-spoiler-box {
+  position: relative;
+  min-height: 4.5rem;
+  overflow: hidden;
+  border: 1px solid var(--mw-border-light);
+  background-color: var(--mw-bg-page);
+  padding: 0.75rem 1rem;
+  margin: 0.5rem 0 1rem 0;
+}
+
+.mw-spoiler-content {
+  filter: blur(6px);
+  user-select: none;
+  pointer-events: none;
+}
+
+.mw-spoiler-content > :last-child {
+  margin-bottom: 0;
+}
+
+.mw-spoiler-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem;
+  background-color: color-mix(in srgb, var(--mw-bg-page) 60%, transparent);
+}
+
+.mw-spoiler-reveal-btn {
+  background-color: var(--mw-bg-sheet);
+  color: var(--mw-text);
+  border: 1px solid var(--mw-border);
+  padding: 0.35rem 0.75rem;
+  font-weight: 600;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.3;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
+}
+
+.mw-spoiler-reveal-btn:hover {
+  background-color: var(--mw-bg-box);
+  border-color: var(--mw-link);
+}
+
+.mw-editor-hint {
+  margin: 0.55rem 0 0 0;
+  font-size: 0.82rem;
+  color: var(--mw-text-muted);
+}
+
 @media (max-width: 768px) {
   .mw-header-right {
     align-items: flex-start;
