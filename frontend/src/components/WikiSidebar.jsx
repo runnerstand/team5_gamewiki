@@ -24,9 +24,6 @@ export default function WikiSidebar({
           <li>
             <Link to="/?genre=all">All encyclopedia entries</Link>
           </li>
-          <li>
-            <Link to="/graph">Knowledge graph</Link>
-          </li>
           {user && (
             <li>
               <Link to="/games/new">Create article</Link>

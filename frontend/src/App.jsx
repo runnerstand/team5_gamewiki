@@ -8,7 +8,6 @@ import { apiFetch } from './lib/api.js';
 import { LoginPage, RegisterPage } from './pages/AuthPages.jsx';
 import ArticleEditorPage from './pages/ArticleEditorPage.jsx';
 import ArticleHistoryPage from './pages/ArticleHistoryPage.jsx';
-import KnowledgeGraphPage from './pages/KnowledgeGraphPage.jsx';
 import { AdminGenresPage, AdminReviewPage } from './pages/AdminPages.jsx';
 import { slugifyHeading } from './utils/wikilinks.js';
 
@@ -580,10 +579,6 @@ export default function App() {
         <Route
           path="/games/:slug"
           element={<ArticlePage games={games} genres={genres} onArticlesChanged={loadGames} />}
-        />
-        <Route
-          path="/graph"
-          element={<KnowledgeGraphPage games={games} genres={genres} />}
         />
         <Route path="/login" element={<LoginPage games={games} genres={genres} />} />
         <Route path="/register" element={<RegisterPage games={games} genres={genres} />} />
