@@ -7,6 +7,8 @@ import Genre from './models/Genre.js';
 import Game from './models/Game.js';
 import Revision, { pickSnapshot } from './models/Revision.js';
 import Notification from './models/Notification.js';
+import NewsItem from './models/NewsItem.js';
+import Discussion from './models/Discussion.js';
 import { extractWikiLinks } from './utils/wikilinks.js';
 
 const USER_DATA = [
@@ -837,8 +839,103 @@ Duo Boons combine powers from two Olympian gods during a single escape attempt, 
     read: false,
   });
 
+  await NewsItem.deleteMany({});
+  const newsItems = await NewsItem.insertMany([
+    {
+      title: 'Balatro wins Best Independent and Best Mobile Game following 2024 release',
+      summary:
+        'Developed by solo creator LocalThunk in the LÖVE framework and published by Playstack, the poker roguelike deck-builder surpassed 5 million copies in its first year and won dual honors at The Game Awards 2024.',
+      category: 'release',
+      relatedGame: gamesBySlug.balatro._id,
+      author: usersByName.archivist._id,
+      publishedAt: new Date('2024-12-13T12:00:00Z'),
+    },
+    {
+      title: 'Elden Ring: Shadow of the Erdtree launches as base game exceeds 25 million copies',
+      summary:
+        "FromSoftware's expansion Shadow of the Erdtree released in June 2024 alongside a reported milestone of over 25 million lifetime copies sold for Elden Ring worldwide.",
+      category: 'milestone',
+      relatedGame: gamesBySlug['elden-ring']._id,
+      author: usersByName.archivist._id,
+      publishedAt: new Date('2024-06-21T12:00:00Z'),
+    },
+    {
+      title: 'Supergiant Games launches Hades II into early access in May 2024',
+      summary:
+        'Following the critical reception of the 2020 original roguelike, Supergiant Games opened early access for its direct sequel Hades II featuring Princess Melinoë of the Underworld.',
+      category: 'release',
+      relatedGame: gamesBySlug.hades._id,
+      author: usersByName.archivist._id,
+      publishedAt: new Date('2024-05-06T12:00:00Z'),
+    },
+    {
+      title: "Baldur's Gate 3 completes five-ceremony Game of the Year award sweep",
+      summary:
+        "Larian Studios' Dungeons & Dragons CRPG became the first title to win Game of the Year across all five major industry ceremonies, including The Game Awards, D.I.C.E., GDC, Golden Joystick, and BAFTA.",
+      category: 'industry',
+      relatedGame: gamesBySlug['baldurs-gate-3']._id,
+      author: usersByName.archivist._id,
+      publishedAt: new Date('2024-04-11T12:00:00Z'),
+    },
+    {
+      title: 'Stardew Valley 1.6 update releases as cumulative sales surpass 30 million',
+      summary:
+        'Solo developer ConcernedApe released the free version 1.6 update featuring new farm layouts, festivals, and mastery progression while lifetime sales passed 30 million copies across platforms.',
+      category: 'update',
+      relatedGame: gamesBySlug['stardew-valley']._id,
+      author: usersByName.archivist._id,
+      publishedAt: new Date('2024-03-19T12:00:00Z'),
+    },
+  ]);
+
+  await Discussion.deleteMany({});
+  const discussions = await Discussion.insertMany([
+    {
+      article: null,
+      author: usersByName.archivist._id,
+      title: 'Neutral encyclopedic style and citation guidelines',
+      body: 'Welcome to the GameVault Community Portal. When drafting or revising encyclopedia entries, please maintain a neutral third-person tone, avoid unverified rumors or promotional phrasing, and organize long articles with clear ## Gameplay, ## Setting and plot, and ## Development and reception headings. Use [[Article Title]] wikilinks for documented titles across eras.',
+      pinned: true,
+      replies: [
+        {
+          author: usersByName.curator2._id,
+          body: 'Agreed — keeping ### subsections under major headings and separating spoiler-heavy plot details from the lead summary has made recent entries much easier to verify.',
+          createdAt: new Date('2024-07-02T10:30:00Z'),
+        },
+      ],
+    },
+    {
+      article: gamesBySlug['elden-ring']._id,
+      author: usersByName.player1._id,
+      title: 'Subsection organization and verified expansion citations',
+      body: 'Should the Shadow of the Erdtree details and the 25 million sales figure stay appended at the end of Development and reception, or should we place them under the ### Critical reception and awards subsection with release dates?',
+      pinned: false,
+      replies: [
+        {
+          author: usersByName.archivist._id,
+          body: 'Moving the Shadow of the Erdtree release details into ### Critical reception and awards makes sense. Please submit a revision with exact release dates so it stays consistent with the rest of the section.',
+          createdAt: new Date('2024-07-05T14:15:00Z'),
+        },
+      ],
+    },
+    {
+      article: gamesBySlug['hollow-knight']._id,
+      author: usersByName.curator2._id,
+      title: 'Cross-era Metroidvania wikilinks to Super Metroid',
+      body: 'In the Exploration and mapping subsection, the [[Super Metroid]] wikilink connects Hallownest ability gating back to 1994 SNES design. Should we also add a reciprocal wikilink from the Super Metroid article or clarify the shared traversal loop here?',
+      pinned: false,
+      replies: [
+        {
+          author: usersByName.player1._id,
+          body: 'The Super Metroid article already links back to [[Hollow Knight]] in its Development and reception section, so both directions are indexed in backlinks.',
+          createdAt: new Date('2024-07-08T09:45:00Z'),
+        },
+      ],
+    },
+  ]);
+
   console.log(
-    `Seeded ${USER_DATA.length} users, ${GENRE_DATA.length} genres, ${GAME_DATA.length} games, ${GAME_DATA.length + 1} approved revisions, and 1 pending revision.`
+    `Seeded ${USER_DATA.length} users, ${GENRE_DATA.length} genres, ${GAME_DATA.length} games, ${GAME_DATA.length + 1} approved revisions, 1 pending revision, ${newsItems.length} news items, and ${discussions.length} discussions.`
   );
   await mongoose.disconnect();
 }
