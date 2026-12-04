@@ -5,10 +5,12 @@ import WikiMarkdown, { splitMarkdownSections } from './components/WikiMarkdown.j
 import WikiSidebar from './components/WikiSidebar.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 import { apiFetch } from './lib/api.js';
-import { LoginPage, RegisterPage } from './pages/AuthPages.jsx';
+import { LoginPage, RegisterPage, VerifyEmailPage } from './pages/AuthPages.jsx';
 import ArticleEditorPage from './pages/ArticleEditorPage.jsx';
 import ArticleHistoryPage from './pages/ArticleHistoryPage.jsx';
-import { AdminGenresPage, AdminReviewPage } from './pages/AdminPages.jsx';
+import NotificationsPage from './pages/NotificationsPage.jsx';
+import UserProfilePage from './pages/UserProfilePage.jsx';
+import { AdminGenresPage, AdminReviewPage, AdminUsersPage } from './pages/AdminPages.jsx';
 
 const FEATURED_GAME_SLUG = 'elden-ring';
 const SPOILER_FREE_STORAGE_KEY = 'gamevault-spoiler-free';
@@ -603,6 +605,14 @@ function ArticlePage({ games, genres, onArticlesChanged, spoilerFree }) {
           From GameVault, the free video game encyclopedia
           {game.subtitle ? ` · ${game.subtitle}` : ''}
           {` · Version ${game.version || 1}`}
+          {game.author?.username && (
+            <>
+              {' · Created by '}
+              <Link to={`/users/${encodeURIComponent(game.author.username)}`}>
+                {game.author.username}
+              </Link>
+            </>
+          )}
           {game.pendingCount > 0 ? ` · ${game.pendingCount} pending edit(s)` : ''}
         </p>
 
@@ -811,6 +821,15 @@ export default function App() {
         />
         <Route path="/login" element={<LoginPage games={games} genres={genres} />} />
         <Route path="/register" element={<RegisterPage games={games} genres={genres} />} />
+        <Route path="/verify-email" element={<VerifyEmailPage games={games} genres={genres} />} />
+        <Route path="/notifications" element={<NotificationsPage games={games} genres={genres} />} />
+        <Route path="/users/:username" element={<UserProfilePage games={games} genres={genres} />} />
+        <Route
+          path="/admin/users"
+          element={
+            <AdminUsersPage games={games} genres={genres} onArticlesChanged={loadGames} />
+          }
+        />
         <Route
           path="/admin/genres"
           element={

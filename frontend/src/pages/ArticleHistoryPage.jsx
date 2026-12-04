@@ -201,7 +201,14 @@ export default function ArticleHistoryPage({ games, genres, onArticlesChanged })
                           <strong>#{rev.revisionNumber}</strong>
                           <span>{formatTimestamp(rev.createdAt)}</span>
                           <span>
-                            {rev.editor?.username || 'unknown'} ({rev.editor?.role || 'user'})
+                            {rev.editor?.username ? (
+                              <Link to={`/users/${encodeURIComponent(rev.editor.username)}`}>
+                                {rev.editor.username}
+                              </Link>
+                            ) : (
+                              'unknown'
+                            )}{' '}
+                            ({rev.editor?.role || 'user'})
                           </span>
                           <span className={STATUS_BADGE_CLASS[rev.status] || 'mw-status-badge'}>
                             {rev.status}

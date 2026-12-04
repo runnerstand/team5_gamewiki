@@ -21,7 +21,7 @@ function getInitialTheme() {
 
 export default function Navbar({ spoilerFree, onToggleSpoilerFree }) {
   const [theme, setTheme] = useState(getInitialTheme);
-  const { user, authLoading, logout, pendingCount } = useAuth();
+  const { user, authLoading, logout, pendingCount, unreadNotifications } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -49,15 +49,25 @@ export default function Navbar({ spoilerFree, onToggleSpoilerFree }) {
               <span className="mw-user-muted">Checking session...</span>
             ) : user ? (
               <>
-                <span className="mw-user-identity">
-                  {user.username} ({user.role})
+                <span>
+                  <Link
+                    to={`/users/${encodeURIComponent(user.username)}`}
+                    className="mw-user-identity"
+                  >
+                    {user.username}
+                  </Link>{' '}
+                  ({user.role})
                 </span>
+                <span aria-hidden="true">&middot;</span>
+                <Link to="/notifications">Notifications ({unreadNotifications})</Link>
                 <span aria-hidden="true">&middot;</span>
                 <Link to="/games/new">Create article</Link>
                 {user.role === 'admin' && (
                   <>
                     <span aria-hidden="true">&middot;</span>
                     <Link to="/admin/review">Review queue ({pendingCount})</Link>
+                    <span aria-hidden="true">&middot;</span>
+                    <Link to="/admin/users">Manage users</Link>
                     <span aria-hidden="true">&middot;</span>
                     <Link to="/admin/genres">Manage genres</Link>
                   </>
@@ -96,6 +106,14 @@ export default function Navbar({ spoilerFree, onToggleSpoilerFree }) {
           </div>
         </div>
       </div>
+      {user && !user.isVerified && (
+        <div className="mw-unverified-bar" role="status">
+          <span>
+            Your email address is not verified yet. Verify your email to create or edit articles.
+          </span>
+          <Link to="/verify-email">Verify email</Link>
+        </div>
+      )}
     </header>
   );
 }

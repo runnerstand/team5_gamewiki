@@ -9,6 +9,7 @@ export function AuthProvider({ children }) {
     Boolean(localStorage.getItem(TOKEN_STORAGE_KEY))
   );
   const [pendingCount, setPendingCount] = useState(0);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   const refreshPendingCount = useCallback(async (roleOverride) => {
     const role = roleOverride ?? user?.role;
@@ -23,6 +24,20 @@ export function AuthProvider({ children }) {
       setPendingCount(0);
     }
   }, [user?.role]);
+
+  const refreshNotifications = useCallback(async (loggedInOverride) => {
+    const hasSession = loggedInOverride ?? Boolean(user);
+    if (!hasSession) {
+      setUnreadNotifications(0);
+      return;
+    }
+    try {
+      const data = await apiFetch('/notifications');
+      setUnreadNotifications(data.unreadCount || 0);
+    } catch {
+      setUnreadNotifications(0);
+    }
+  }, [user]);
 
   useEffect(() => {
     if (!localStorage.getItem(TOKEN_STORAGE_KEY)) {
@@ -45,12 +60,20 @@ export function AuthProvider({ children }) {
               if (active) setPendingCount(0);
             });
         }
+        apiFetch('/notifications')
+          .then((notifData) => {
+            if (active) setUnreadNotifications(notifData.unreadCount || 0);
+          })
+          .catch(() => {
+            if (active) setUnreadNotifications(0);
+          });
       })
       .catch(() => {
         if (!active) return;
         localStorage.removeItem(TOKEN_STORAGE_KEY);
         setUser(null);
         setPendingCount(0);
+        setUnreadNotifications(0);
         setAuthLoading(false);
       });
 
@@ -64,6 +87,7 @@ export function AuthProvider({ children }) {
     setUser(data.user);
     setAuthLoading(false);
     refreshPendingCount(data.user?.role);
+    refreshNotifications(true);
     return data.user;
   }
 
@@ -80,13 +104,34 @@ export function AuthProvider({ children }) {
       method: 'POST',
       body: JSON.stringify({ username, email, password }),
     });
-    return persistSession(data);
+    persistSession(data);
+    return data;
   }
+
+  async function verifyEmail(code) {
+    const data = await apiFetch('/auth/verify-email', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    });
+    setUser(data.user);
+    return data.user;
+  }
+
+  async function resendVerificationCode() {
+    return apiFetch('/auth/resend-code', {
+      method: 'POST',
+    });
+  }
+
+  const updateUser = useCallback((nextUser) => {
+    setUser(nextUser);
+  }, []);
 
   function logout() {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     setUser(null);
     setPendingCount(0);
+    setUnreadNotifications(0);
   }
 
   return (
@@ -100,6 +145,12 @@ export function AuthProvider({ children }) {
         pendingCount,
         setPendingCount,
         refreshPendingCount,
+        unreadNotifications,
+        setUnreadNotifications,
+        refreshNotifications,
+        verifyEmail,
+        resendVerificationCode,
+        updateUser,
       }}
     >
       {children}
