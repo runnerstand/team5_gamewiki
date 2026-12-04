@@ -57,10 +57,12 @@ Stores the currently published encyclopedia article, infobox metadata, version c
 | `slug` | `String` | Required, unique, lowercase, trimmed | URL-safe key used by `/games/:slug`. |
 | `summary` | `String` | Required, trimmed, max 500 chars | Lead synopsis paragraph. |
 | `content` | `String` | Required | Full article body written in Markdown with `[[Target]]` links. |
-| `coverImage` | `String` | Optional, default `""` | Optional cover art URL. |
+| `coverImage` | `String` | Optional, default `""`, valid `http://` or `https://` URL when set | Optional cover art URL displayed in the infobox and timeline thumbnails. |
+| `coverCaption` | `String` | Optional, default `""`, trimmed, max 200 chars | Caption displayed beneath the infobox cover image. |
 | `developer` | `String` | Required, trimmed | Lead development studio. |
 | `publisher` | `String` | Optional, default `""`, trimmed | Publishing company. |
 | `director` | `String` | Optional, default `""`, trimmed | Game director credits. |
+| `composer` | `String` | Optional, default `""`, trimmed | Soundtrack composer credits. |
 | `engine` | `String` | Optional, default `""`, trimmed | Game engine name. |
 | `modes` | `String` | Optional, default `""`, trimmed | Supported play modes. |
 | `releaseYear` | `Number` | Required, min 1950, max 2100 | Initial release year. |
@@ -85,7 +87,7 @@ Stores full historical snapshots of every article creation, direct admin edit, p
 | `article` | `ObjectId` | Required, `ref: "Game"` | Parent game article. |
 | `revisionNumber` | `Number` | Required | Sequential revision counter per article (`1`, `2`, `3`, ...). |
 | `editor` | `ObjectId` | Required, `ref: "User"` | User who authored the snapshot. |
-| `title`, `subtitle`, `summary`, `content`, `coverImage`, `developer`, `publisher`, `director`, `engine`, `modes`, `releaseYear`, `platforms`, `genre` | Snapshot | Matches `Game` snapshot constraints | Complete point-in-time copy of the article and infobox metadata. |
+| `title`, `subtitle`, `summary`, `content`, `coverImage`, `coverCaption`, `developer`, `publisher`, `director`, `composer`, `engine`, `modes`, `releaseYear`, `platforms`, `genre` | Snapshot | Matches `Game` snapshot constraints | Complete point-in-time copy of the article and infobox metadata. |
 | `editSummary` | `String` | Required, trimmed, max 200 chars | Brief description of what changed and why. |
 | `status` | `String` | Enum `["pending", "approved", "rejected"]`, default `"pending"`, indexed | Moderation state. |
 | `reviewedBy` | `ObjectId` | Optional, `ref: "User"`, default `null` | Admin who approved or rejected the revision. |
@@ -101,15 +103,18 @@ Stores full historical snapshots of every article creation, direct admin edit, p
 - Frontend `AuthContext` validates persisted tokens on startup via `GET /api/auth/me` and populates the Wikipedia personal toolbar in the header.
 
 ### 3.2 MediaWiki catalog, theme, and article reader (`/`, `/games/:slug`)
-- The main portal (`/`) supports search by `title` or `developer`, genre filtering via `?genre=` synced with the left sidebar, and sorting (`year_desc`, `year_asc`, `title_asc`).
-- The **Evolution timeline** view (`/?view=timeline`) displays matching games in a vertical timeline sorted by `releaseYear` ascending and grouped by decade (such as `1990s` and `2020s`). The sort selector locks to `year_asc` in this view. Switching between **Index** and **Evolution timeline** keeps the active `?genre=` filter, and filtering by a genre shows a **History & evolution of `<genre>`** callout with that genre's `description` from `GET /api/genres`.
+- The main portal (`/`) supports search by `title` or `developer`, genre filtering via `?genre=` synced with the left sidebar, credit filtering via `?developer=`, `?director=`, `?composer=`, `?engine=`, and `?platform=`, and sorting (`year_desc`, `year_asc`, `title_asc`). When a credit filter is active, a MediaWiki banner names the active filter and provides a **Clear filter** action.
+- The **Evolution timeline** view (`/?view=timeline`) displays matching games in a vertical timeline sorted by `releaseYear` ascending and grouped by decade (such as `1980s` through `2020s`), showing cover thumbnails when `coverImage` is present. The sort selector locks to `year_asc` in this view. Switching between **Index** and **Evolution timeline** keeps active `?genre=` and credit filters, and filtering by a genre shows a **History & evolution of `<genre>`** callout with that genre's `description` from `GET /api/genres`.
 - Dark and light MediaWiki palettes toggle from the header and persist in `localStorage`.
 - The **Spoiler-free** toggle in `Navbar` defaults to enabled and saves `gamevault-spoiler-free` in `localStorage`. When enabled, `WikiMarkdown` splits article Markdown on `## ` headings outside fenced code blocks and keeps each heading visible for table of contents anchors. It blurs non-empty section bodies whose headings match `SPOILER_HEADING_PATTERN` (`/\b(?:(?:sub)?plots?|(?:back)?stor(?:y|ies|ylines?)|lore|endings?|narratives?|spoilers?)\b/i`) until the reader reveals a section. Navigating to another article or toggling spoiler-free mode resets revealed sections, and article editor previews always render unblurred.
 - Article pages (`/games/:slug`) render Markdown content next to the right-floated infobox, a generated table of contents, and **What links here** backlinks in the sidebar and footer. Admins also see **Archive** and **Restore** controls.
-- Articles must maintain a neutral, factual encyclopedic tone with no gameplay walkthroughs or strategy guides.
+- The infobox renders `<figure>` cover art with an optional `coverCaption` when `coverImage` loads, and falls back to the archival text plate if `coverImage` is empty or fails to load. `Developer`, `Director`, `Composer`, `Engine`, and each `Platform` entry link to `/?<credit>=<value>&view=timeline`.
+- Inline Markdown images (`![Caption](https://...)`) render in bordered MediaWiki `<figure>` frames with lazy loading and `<figcaption>` text in both light and dark themes.
+- Articles must maintain a neutral, factual encyclopedic tone with no gameplay walkthroughs or strategy guides. The default seed archive (`backend/src/seed.js`) populates 9 genres and 18 landmark titles spanning the 1980s through the 2020s with verified cover images and captioned figures.
 - Existing `[[Target Title]]` and `[[Target Title|Label]]` links render in blue. Missing targets render as red links (`#ba0000`) that route logged-in contributors to `/games/new?title=<TargetTitle>`.
 
 ### 3.3 Create, edit, and `409` edit conflict resolution (`/games/new`, `/games/:slug/edit`)
+- The editor collects infobox credits (`Developer`, `Publisher`, `Director`, `Composer`, `Engine`, `Modes`, `Platforms`), optional `Cover image URL` (validated as `http://` or `https://` with a live thumbnail preview), and optional `Cover caption` (up to 200 characters). An inline editor hint reminds authors of `![Caption](https://...)` image syntax and neutral encyclopedic style.
 - Creating an article (`POST /api/games`) extracts `links`, creates approved Revision `#1`, and links `currentRevision`.
 - Editing an article (`PUT /api/games/:slug`) sends `baseVersion` and `editSummary`. If `baseVersion` differs from `game.version`, the API returns `409 Conflict` with `{ serverVersion, serverGame }`.
 - On a `409 Conflict`, the editor displays side-by-side **Latest saved version on server** and **Your unsaved text** panes with **Reload latest version and re-apply**.
@@ -117,7 +122,7 @@ Stores full historical snapshots of every article creation, direct admin edit, p
 
 ### 3.4 Revision history, color diff, and revert (`/games/:slug/history`)
 - The history page displays all revisions newest first with **From** and **To** comparison radio buttons, timestamps, editor identity, status badge, edit summary, and rejection reason.
-- Selecting two revisions renders `DiffViewer` using `diffLines` from `diff` to show changed infobox metadata rows and line-by-line `+` and `-` diffs.
+- Selecting two revisions renders `DiffViewer` using `diffLines` from `diff` to show changed infobox metadata rows (including `composer`, `coverImage`, and `coverCaption`) and line-by-line `+` and `-` diffs.
 - Article authors and admins can click **Revert** on any older `approved` revision (`POST /api/games/:slug/revert/:revisionId`), creating a new approved revision and incrementing `game.version`.
 
 ### 3.5 Admin moderation queue and genre management (`/admin/review`, `/admin/genres`)
@@ -136,7 +141,7 @@ Stores full historical snapshots of every article creation, direct admin edit, p
 | `POST` | `/api/genres` | Admin | Creates a genre with unique name and slug. |
 | `PUT` | `/api/genres/:id` | Admin | Updates a genre name, slug, or description. |
 | `DELETE` | `/api/genres/:id` | Admin | Deletes a genre if no games reference it (`409` if in use). |
-| `GET` | `/api/games` | Public | Lists non-archived games (or all when admin passes `?includeArchived=true`) with `search`, `genre`, and `sort`. |
+| `GET` | `/api/games` | Public | Lists non-archived games (or all when admin passes `?includeArchived=true`) with `search`, `genre`, `developer`, `director`, `composer`, `engine`, `platform`, and `sort`. |
 | `GET` | `/api/games/:slug` | Public | Fetches a single game with populated `genre`, `author`, `currentRevision`, `backlinks`, and `pendingCount`. |
 | `POST` | `/api/games` | User, Admin | Creates a new article (`version: 1`) and approved Revision `#1`. |
 | `PUT` | `/api/games/:slug` | User, Admin | Checks `baseVersion` (`409` on conflict); applies live (`200`) for admins or queues pending revision (`202`) for users. |
