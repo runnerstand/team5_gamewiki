@@ -61,6 +61,7 @@ export default function UserProfilePage({ games, genres }) {
   }, [username]);
 
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
     setLoading(true);
     setError('');
@@ -68,7 +69,7 @@ export default function UserProfilePage({ games, genres }) {
     setProfileNotice('');
     setAvatarFailed(false);
 
-    apiFetch(`/users/${encodeURIComponent(username)}`)
+    apiFetch(`/users/${encodeURIComponent(username)}`, { signal: controller.signal })
       .then((loaded) => {
         if (!active) return;
         setData(loaded);
@@ -77,7 +78,7 @@ export default function UserProfilePage({ games, genres }) {
         setLoading(false);
       })
       .catch((err) => {
-        if (!active) return;
+        if (!active || err?.name === 'AbortError') return;
         setData(null);
         setError(err.message);
         setLoading(false);
@@ -85,6 +86,7 @@ export default function UserProfilePage({ games, genres }) {
 
     return () => {
       active = false;
+      controller.abort();
     };
   }, [username]);
 

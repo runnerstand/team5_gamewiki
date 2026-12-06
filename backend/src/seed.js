@@ -736,6 +736,7 @@ async function seed() {
         password: passwordHash,
         role: entry.role,
         bio: entry.bio,
+        avatarUrl: '',
         isVerified: true,
         status: 'active',
         failedLoginAttempts: 0,

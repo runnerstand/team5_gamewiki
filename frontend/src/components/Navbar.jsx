@@ -172,30 +172,6 @@ export default function Navbar({ games = [] }) {
             </div>
           )}
 
-          {isAdminRoute && (
-            <div className="mw-quick-context-links" aria-label={t('adminQuickNav')}>
-              <span className="mw-quick-context-label">{t('adminQuickNav')}:</span>
-              <Link
-                to="/admin/review"
-                className={location.pathname === '/admin/review' ? 'active' : undefined}
-              >
-                {t('reviewQueue')}
-              </Link>
-              <Link
-                to="/admin/users"
-                className={location.pathname === '/admin/users' ? 'active' : undefined}
-              >
-                {t('manageUsers')}
-              </Link>
-              <Link
-                to="/admin/genres"
-                className={location.pathname === '/admin/genres' ? 'active' : undefined}
-              >
-                {t('manageGenres')}
-              </Link>
-            </div>
-          )}
-
           {searchOpen && trimmedQuery.length > 0 && (
             <div className="mw-quick-results" role="listbox" aria-label={t('quickSearchLabel')}>
               {quickMatches.length > 0 ? (

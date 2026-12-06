@@ -495,7 +495,11 @@ export default function CommunityPage({ games = [], genres = [] }) {
                         <span aria-hidden="true">&middot;</span>
                         <span>{formatTimestamp(thread.createdAt)}</span>
                         <span aria-hidden="true">&middot;</span>
-                        <span>{t('repliesCount', { count: replies.length })}</span>
+                        <span>
+                          {replies.length === 1
+                            ? t('replyCountSingular', { count: 1 })
+                            : t('repliesCount', { count: replies.length })}
+                        </span>
                       </div>
                     </div>
 

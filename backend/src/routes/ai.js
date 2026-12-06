@@ -338,13 +338,13 @@ function formatGameFallbackLine(game) {
   if (Array.isArray(game.platforms) && game.platforms.length > 0) {
     details.push(`Platforms: ${game.platforms.join(', ')}`);
   }
-  const metaSuffix = details.length > 0 ? ` — ${details.join('; ')}` : '';
-  return `- ${game.title} (${game.releaseYear}, ${genreName}) by ${game.developer}${metaSuffix} — /games/${game.slug}`;
+  const metaSuffix = details.length > 0 ? `; ${details.join('; ')}` : '';
+  return `- ${game.title} (${game.releaseYear}, ${genreName}) by ${game.developer}${metaSuffix}`;
 }
 
 function buildFallbackAnswer(question, topGames, suggestedLinks) {
   if (topGames.length === 0) {
-    return `GameVault's database does not currently contain an entry matching "${question}". You can browse the encyclopedia index (/) or create a new article (/games/new).`;
+    return `GameVault's database does not currently contain an entry matching "${question}". You can browse the encyclopedia index or create a new article.`;
   }
 
   const threshold = Math.max(15, topGames[0].score * 0.35);
@@ -367,14 +367,14 @@ function buildFallbackAnswer(question, topGames, suggestedLinks) {
   }
 
   if (secondary.length > 0) {
-    const refs = secondary.map((entry) => `${entry.game.title} (/games/${entry.game.slug})`).join(', ');
+    const refs = secondary.map((entry) => entry.game.title).join(', ');
     lines.push(`Related cross-referenced entries: ${refs}.`);
   }
 
   const timelineLinks = suggestedLinks.filter((link) => link.to.includes('view=timeline'));
   if (timelineLinks.length > 0) {
     lines.push(
-      `Timeline links: ${timelineLinks.map((link) => `${link.label} (${link.to})`).join(', ')}.`
+      `Timeline links: ${timelineLinks.map((link) => link.label).join(', ')}.`
     );
   }
 

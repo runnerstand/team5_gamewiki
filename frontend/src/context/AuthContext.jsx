@@ -41,35 +41,36 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (!localStorage.getItem(TOKEN_STORAGE_KEY)) {
-      return;
+      return undefined;
     }
 
+    const controller = new AbortController();
     let active = true;
 
-    apiFetch('/auth/me')
+    apiFetch('/auth/me', { signal: controller.signal })
       .then((data) => {
         if (!active) return;
         setUser(data.user);
         setAuthLoading(false);
         if (data.user?.role === 'admin') {
-          apiFetch('/revisions/pending')
+          apiFetch('/revisions/pending', { signal: controller.signal })
             .then((pending) => {
               if (active) setPendingCount(pending.length);
             })
-            .catch(() => {
-              if (active) setPendingCount(0);
+            .catch((err) => {
+              if (active && err?.name !== 'AbortError') setPendingCount(0);
             });
         }
-        apiFetch('/notifications')
+        apiFetch('/notifications', { signal: controller.signal })
           .then((notifData) => {
             if (active) setUnreadNotifications(notifData.unreadCount || 0);
           })
-          .catch(() => {
-            if (active) setUnreadNotifications(0);
+          .catch((err) => {
+            if (active && err?.name !== 'AbortError') setUnreadNotifications(0);
           });
       })
-      .catch(() => {
-        if (!active) return;
+      .catch((err) => {
+        if (!active || err?.name === 'AbortError') return;
         localStorage.removeItem(TOKEN_STORAGE_KEY);
         setUser(null);
         setPendingCount(0);
@@ -79,6 +80,7 @@ export function AuthProvider({ children }) {
 
     return () => {
       active = false;
+      controller.abort();
     };
   }, []);
 

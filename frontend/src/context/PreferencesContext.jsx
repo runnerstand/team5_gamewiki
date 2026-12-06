@@ -32,14 +32,16 @@ function writePreference(storageKey, value) {
 }
 
 function readSidebarPreference() {
-  const defaultOpen = typeof window === 'undefined' ? true : window.innerWidth > 768;
+  if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+    return false;
+  }
   try {
     const saved = localStorage.getItem(SIDEBAR_STORAGE_KEY);
     if (saved === 'true') return true;
     if (saved === 'false') return false;
-    return defaultOpen;
+    return true;
   } catch {
-    return defaultOpen;
+    return true;
   }
 }
 
@@ -122,8 +124,26 @@ export function PreferencesProvider({ children }) {
   }, [language]);
 
   useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+    const mediaQuery = window.matchMedia('(max-width: 768px)');
+    function handleViewportChange(event) {
+      if (event.matches) {
+        setSidebarOpenState(false);
+      }
+    }
+    mediaQuery.addEventListener('change', handleViewportChange);
+    return () => {
+      mediaQuery.removeEventListener('change', handleViewportChange);
+    };
+  }, []);
+
+  useEffect(() => {
     document.documentElement.dataset.sidebar = sidebarOpen ? 'open' : 'collapsed';
-    writePreference(SIDEBAR_STORAGE_KEY, String(sidebarOpen));
+    if (typeof window === 'undefined' || window.innerWidth > 768) {
+      writePreference(SIDEBAR_STORAGE_KEY, String(sidebarOpen));
+    }
   }, [sidebarOpen]);
 
   const t = useCallback((key, vars) => translate(language, key, vars), [language]);
