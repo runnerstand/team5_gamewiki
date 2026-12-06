@@ -29,7 +29,7 @@ const STANDARD_MODES = [
   'MMO',
 ];
 
-const LOCAL_UPLOAD_RE = /^\/uploads\/[a-zA-Z0-9._-]+$/;
+const LOCAL_UPLOAD_RE = /^\/uploads\/[a-zA-Z0-9_-]+\.(?:jpg|png)$/;
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png'];
 const HISTORY_LIMIT = 60;
@@ -823,7 +823,7 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
               <section className="mw-message-box mw-warning-box" role="alert">
                 <h2 className="mw-conflict-heading">
                   {conflict.reapplied
-                    ? `Base version updated to v${conflict.serverVersion} — merge and save below`
+                    ? `Base version updated to v${conflict.serverVersion}: merge and save below`
                     : `Edit conflict (server is at version ${conflict.serverVersion})`}
                 </h2>
                 <p>

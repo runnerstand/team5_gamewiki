@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import WikiSidebar from '../components/WikiSidebar.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { usePreferences } from '../context/PreferencesContext.jsx';
 import { apiFetch, resolveMediaUrl } from '../lib/api.js';
 
 const STATUS_BADGE_CLASS = {
@@ -42,6 +43,7 @@ function formatTimestamp(iso) {
 export default function UserProfilePage({ games, genres }) {
   const { username } = useParams();
   const { user, updateUser } = useAuth();
+  const { t } = usePreferences();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -321,7 +323,7 @@ export default function UserProfilePage({ games, genres }) {
             className={activeTab === 'articles' ? 'mw-button mw-button-active' : 'mw-button'}
             onClick={() => setActiveTab('articles')}
           >
-            Contributed articles ({contributedArticles.length})
+            {t('contributedArticlesTab')} ({contributedArticles.length})
           </button>
           <button
             type="button"
@@ -330,14 +332,14 @@ export default function UserProfilePage({ games, genres }) {
             className={activeTab === 'history' ? 'mw-button mw-button-active' : 'mw-button'}
             onClick={() => setActiveTab('history')}
           >
-            Edit history ({recentEdits ? recentEdits.length : 0})
+            {t('editHistoryTab')} ({recentEdits ? recentEdits.length : 0})
           </button>
         </div>
 
         {activeTab === 'articles' ? (
           <section aria-labelledby="contributed-articles-heading">
             <h2 id="contributed-articles-heading" className="mw-section-heading">
-              Contributed articles
+              {t('contributedArticlesTab')}
             </h2>
             {contributedArticles.length === 0 ? (
               <div className="mw-empty-state">No contributed articles recorded yet.</div>
@@ -363,7 +365,7 @@ export default function UserProfilePage({ games, genres }) {
                             {item.title}
                           </Link>
                         </td>
-                        <td>{item.genreName || '—'}</td>
+                        <td>{item.genreName || '-'}</td>
                         <td>{item.releaseYear}</td>
                         <td>{item.developer}</td>
                         <td>
@@ -395,7 +397,7 @@ export default function UserProfilePage({ games, genres }) {
         ) : (
           <section aria-labelledby="recent-edits-heading">
             <h2 id="recent-edits-heading" className="mw-section-heading">
-              Edit history
+              {t('editHistoryTab')}
             </h2>
             {!recentEdits || recentEdits.length === 0 ? (
               <div className="mw-empty-state">No edits recorded yet.</div>

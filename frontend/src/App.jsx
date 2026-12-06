@@ -832,7 +832,18 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
         {user?.role === 'admin' && game.pendingCount > 0 && (
           <div className="mw-message-box mw-notice-box">
             This article has {game.pendingCount} pending edit(s) awaiting moderation.{' '}
-            <Link to="/admin/review">Review pending changes</Link>
+            {game.pendingAdminCount > 0 && (
+              <Link to="/admin/review">Review pending changes</Link>
+            )}
+            {game.pendingAdminCount > 0 &&
+              game.pendingTeamCount > 0 &&
+              game.editorialTeam?.slug &&
+              ' · '}
+            {game.pendingTeamCount > 0 && game.editorialTeam?.slug && (
+              <Link to={`/teams/${encodeURIComponent(game.editorialTeam.slug)}`}>
+                Review team peer queue
+              </Link>
+            )}
           </div>
         )}
 
@@ -922,7 +933,7 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
 
         {Array.isArray(game.contributors) && game.contributors.length > 0 && (
           <section className="mw-contributors-strip" aria-label="Article contributors">
-            <span className="mw-contributors-label">Contributors:</span>
+            <span className="mw-contributors-label">{t('contributorsLabel')}:</span>
             <div className="mw-contributors-list">
               {game.contributors.map((contributor, index) => (
                 <Fragment key={contributor.username}>

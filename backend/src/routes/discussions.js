@@ -30,6 +30,9 @@ router.get('/', async (req, res, next) => {
       filter.article = game._id;
     } else if (scope === 'community') {
       filter.article = null;
+    } else if (scope === 'articles') {
+      filter.article = { $ne: null };
+      applyDefaultLimit = true;
     } else {
       applyDefaultLimit = true;
     }

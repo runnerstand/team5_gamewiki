@@ -559,7 +559,7 @@ function TeamDetailView({ slug, games, genres }) {
                             {article.title}
                           </Link>
                         </td>
-                        <td>{article.genre?.name || '—'}</td>
+                        <td>{article.genre?.name || '-'}</td>
                         <td>{article.releaseYear}</td>
                         <td>{article.developer}</td>
                         <td>

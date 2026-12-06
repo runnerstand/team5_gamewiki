@@ -4,7 +4,7 @@ import Game from '../models/Game.js';
 import Team from '../models/Team.js';
 import Revision, { pickSnapshot } from '../models/Revision.js';
 import Notification from '../models/Notification.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requireAuth, requireRole, requireVerified } from '../middleware/auth.js';
 import { handleValidation } from '../middleware/validate.js';
 import { applySnapshotToGame } from '../utils/articles.js';
 
@@ -24,6 +24,53 @@ function isTeamReviewer(team, user) {
   return (team.members || []).some((member) => member.toString() === userId);
 }
 
+async function loadPendingTeamReviewContext(revisionId, user) {
+  const revision = await Revision.findById(revisionId);
+  if (!revision) {
+    return { error: { status: 404, message: 'Revision not found' } };
+  }
+  if (revision.status !== 'pending_team') {
+    return {
+      error: {
+        status: 409,
+        message: `Revision is not awaiting team peer review (current status: ${revision.status})`,
+      },
+    };
+  }
+
+  const game = await Game.findById(revision.article);
+  if (!game) {
+    return { error: { status: 404, message: 'Article not found' } };
+  }
+  if (!game.editorialTeam) {
+    return {
+      error: { status: 409, message: 'Article does not have an assigned editorial team' },
+    };
+  }
+
+  const team = await Team.findById(game.editorialTeam).lean();
+  if (!team) {
+    return {
+      error: { status: 409, message: 'Assigned editorial team does not exist' },
+    };
+  }
+
+  if (!isTeamReviewer(team, user)) {
+    return {
+      error: {
+        status: 403,
+        message: 'Only members of the assigned editorial team can review this edit',
+      },
+    };
+  }
+
+  if (revision.editor.toString() === user._id.toString()) {
+    return { error: { status: 403, message: 'Cannot self-review your own edit' } };
+  }
+
+  return { revision, game, team };
+}
+
 router.get('/pending', requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
     const pending = await Revision.find({ status: { $in: ['pending_admin', 'pending'] } })
@@ -31,7 +78,10 @@ router.get('/pending', requireAuth, requireRole('admin'), async (req, res, next)
       .populate({
         path: 'article',
         select: PENDING_ARTICLE_FIELDS,
-        populate: { path: 'editorialTeam', select: 'name slug' },
+        populate: [
+          { path: 'editorialTeam', select: 'name slug' },
+          { path: 'genre', select: 'name slug' },
+        ],
       })
       .populate('editor', 'username')
       .populate('teamReviewedBy', 'username')
@@ -46,52 +96,14 @@ router.get('/pending', requireAuth, requireRole('admin'), async (req, res, next)
 router.post(
   '/:id/team-approve',
   requireAuth,
+  requireVerified,
   [param('id').isMongoId().withMessage('Valid revision ID is required')],
   handleValidation,
   async (req, res, next) => {
     try {
-      const revision = await Revision.findById(req.params.id);
-      if (!revision) {
-        return res.status(404).json({ status: 'error', message: 'Revision not found' });
-      }
-      if (revision.status !== 'pending_team') {
-        return res.status(409).json({
-          status: 'error',
-          message: `Revision is not awaiting team peer review (current status: ${revision.status})`,
-        });
-      }
-
-      const game = await Game.findById(revision.article);
-      if (!game) {
-        return res.status(404).json({ status: 'error', message: 'Article not found' });
-      }
-      if (!game.editorialTeam) {
-        return res.status(409).json({
-          status: 'error',
-          message: 'Article does not have an assigned editorial team',
-        });
-      }
-
-      const team = await Team.findById(game.editorialTeam).lean();
-      if (!team) {
-        return res.status(409).json({
-          status: 'error',
-          message: 'Assigned editorial team does not exist',
-        });
-      }
-
-      if (!isTeamReviewer(team, req.user)) {
-        return res.status(403).json({
-          status: 'error',
-          message: 'Only members of the assigned editorial team can review this edit',
-        });
-      }
-
-      if (revision.editor.toString() === req.user._id.toString()) {
-        return res.status(403).json({
-          status: 'error',
-          message: 'Cannot self-approve your own edit',
-        });
+      const { revision, game, error } = await loadPendingTeamReviewContext(req.params.id, req.user);
+      if (error) {
+        return res.status(error.status).json({ status: 'error', message: error.message });
       }
 
       revision.status = 'pending_admin';
@@ -121,6 +133,7 @@ router.post(
 router.post(
   '/:id/team-reject',
   requireAuth,
+  requireVerified,
   [
     param('id').isMongoId().withMessage('Valid revision ID is required'),
     body('rejectReason')
@@ -132,53 +145,13 @@ router.post(
   handleValidation,
   async (req, res, next) => {
     try {
-      const revision = await Revision.findById(req.params.id);
-      if (!revision) {
-        return res.status(404).json({ status: 'error', message: 'Revision not found' });
-      }
-      if (revision.status !== 'pending_team') {
-        return res.status(409).json({
-          status: 'error',
-          message: `Revision is not awaiting team peer review (current status: ${revision.status})`,
-        });
-      }
-
-      const game = await Game.findById(revision.article);
-      if (!game) {
-        return res.status(404).json({ status: 'error', message: 'Article not found' });
-      }
-      if (!game.editorialTeam) {
-        return res.status(409).json({
-          status: 'error',
-          message: 'Article does not have an assigned editorial team',
-        });
-      }
-
-      const team = await Team.findById(game.editorialTeam).lean();
-      if (!team) {
-        return res.status(409).json({
-          status: 'error',
-          message: 'Assigned editorial team does not exist',
-        });
-      }
-
-      if (!isTeamReviewer(team, req.user)) {
-        return res.status(403).json({
-          status: 'error',
-          message: 'Only members of the assigned editorial team can review this edit',
-        });
-      }
-
-      if (revision.editor.toString() === req.user._id.toString()) {
-        return res.status(403).json({
-          status: 'error',
-          message: 'Cannot self-review your own edit',
-        });
+      const { revision, game, error } = await loadPendingTeamReviewContext(req.params.id, req.user);
+      if (error) {
+        return res.status(error.status).json({ status: 'error', message: error.message });
       }
 
       revision.status = 'rejected';
       revision.reviewedBy = req.user._id;
-      revision.teamReviewedBy = req.user._id;
       revision.teamReviewedAt = new Date();
       revision.rejectReason = req.body.rejectReason;
       await revision.save();

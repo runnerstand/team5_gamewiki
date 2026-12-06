@@ -24,7 +24,7 @@ const storage = multer.diskStorage({
     cb(null, uploadsDir);
   },
   filename(req, file, cb) {
-    const ext = MIME_TO_EXT[file.mimetype] || '.jpg';
+    const ext = MIME_TO_EXT[file.mimetype];
     cb(null, `cover-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`);
   },
 });

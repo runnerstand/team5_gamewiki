@@ -55,7 +55,7 @@ const ARTICLE_VALIDATORS = [
       if (!value) {
         return true;
       }
-      if (/^\/uploads\/[a-zA-Z0-9._-]+$/.test(value)) {
+      if (/^\/uploads\/[a-zA-Z0-9_-]+\.(?:jpg|png)$/.test(value)) {
         return true;
       }
       let parsed;
@@ -84,6 +84,16 @@ function escapeRegex(value) {
 
 function isHiddenFromUser(game, user) {
   return !game || (game.archived && user?.role !== 'admin');
+}
+
+function isTeamMember(team, userId) {
+  if (!team) {
+    return false;
+  }
+  return (
+    team.lead.toString() === userId ||
+    (team.members || []).some((member) => member.toString() === userId)
+  );
 }
 
 function buildSnapshotPayload(bodyData) {
@@ -178,7 +188,7 @@ router.get('/:slug', optionalAuth, async (req, res, next) => {
       return res.status(404).json({ status: 'error', message: 'Article not found' });
     }
 
-    const [backlinks, pendingCount, approvedRevisions] = await Promise.all([
+    const [backlinks, pendingTeamCount, pendingAdminCount, approvedRevisions] = await Promise.all([
       Game.find({
         archived: { $ne: true },
         links: game.slug,
@@ -189,7 +199,11 @@ router.get('/:slug', optionalAuth, async (req, res, next) => {
         .lean(),
       Revision.countDocuments({
         article: game._id,
-        status: { $in: ['pending_team', 'pending_admin', 'pending'] },
+        status: 'pending_team',
+      }),
+      Revision.countDocuments({
+        article: game._id,
+        status: { $in: ['pending_admin', 'pending'] },
       }),
       Revision.find({ article: game._id, status: 'approved' })
         .sort({ revisionNumber: 1, createdAt: 1 })
@@ -197,6 +211,8 @@ router.get('/:slug', optionalAuth, async (req, res, next) => {
         .populate('editor', 'username role')
         .lean(),
     ]);
+
+    const pendingCount = pendingTeamCount + pendingAdminCount;
 
     const contributorMap = new Map();
     if (game.author && game.author.username) {
@@ -221,6 +237,8 @@ router.get('/:slug', optionalAuth, async (req, res, next) => {
       ...game.toObject(),
       backlinks,
       pendingCount,
+      pendingTeamCount,
+      pendingAdminCount,
       contributors: Array.from(contributorMap.values()),
     });
   } catch (error) {
@@ -320,13 +338,7 @@ router.put(
       }
 
       if (game.editPolicy === 'team_only' && req.user.role !== 'admin') {
-        const userId = req.user._id.toString();
-        const isTeamMember = Boolean(
-          assignedTeam &&
-            (assignedTeam.lead.toString() === userId ||
-              (assignedTeam.members || []).some((member) => member.toString() === userId))
-        );
-        if (!isTeamMember) {
+        if (!isTeamMember(assignedTeam, req.user._id.toString())) {
           return res.status(403).json({
             status: 'error',
             message: 'Only members of the assigned editorial team can edit this article',
@@ -476,6 +488,7 @@ router.get('/:slug/revisions', optionalAuth, async (req, res, next) => {
 router.post(
   '/:slug/revert/:revisionId',
   requireAuth,
+  requireVerified,
   [param('revisionId').isMongoId().withMessage('Valid revision ID is required')],
   handleValidation,
   async (req, res, next) => {
@@ -489,6 +502,25 @@ router.post(
         req.user.role === 'admin' || game.author.toString() === req.user._id.toString();
       if (!isAllowed) {
         return res.status(403).json({ status: 'error', message: 'Insufficient permissions' });
+      }
+
+      if (game.editPolicy === 'admin_locked' && req.user.role !== 'admin') {
+        return res.status(403).json({
+          status: 'error',
+          message: 'This article is locked and can only be reverted by an administrator',
+        });
+      }
+
+      if (game.editPolicy === 'team_only' && req.user.role !== 'admin') {
+        const assignedTeam = game.editorialTeam
+          ? await Team.findById(game.editorialTeam).lean()
+          : null;
+        if (!isTeamMember(assignedTeam, req.user._id.toString())) {
+          return res.status(403).json({
+            status: 'error',
+            message: 'Only members of the assigned editorial team can revert this article',
+          });
+        }
       }
 
       const target = await Revision.findOne({
@@ -580,6 +612,13 @@ router.patch(
       game.editorialTeam = nextEditorialTeam;
       game.editPolicy = nextEditPolicy;
       await game.save();
+
+      if (!nextEditorialTeam) {
+        await Revision.updateMany(
+          { article: game._id, status: 'pending_team' },
+          { $set: { status: 'pending_admin' } }
+        );
+      }
 
       const populated = await populateGame(game._id);
       res.status(200).json({ status: 'ok', game: populated });

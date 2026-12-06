@@ -188,6 +188,7 @@ router.post(
 router.patch(
   '/:slug',
   requireAuth,
+  requireVerified,
   [
     body('description')
       .optional()

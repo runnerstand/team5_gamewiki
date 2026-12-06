@@ -75,11 +75,9 @@ export default function CommunityPage({ games = [], genres = [] }) {
           apiFetch(`/discussions?articleSlug=${encodeURIComponent(slug)}`),
         ]).then(([gameData, discussionList]) => ({ gameData, discussionList }))
       : portalTab === 'talk'
-        ? apiFetch('/discussions').then((discussionList) => ({
+        ? apiFetch('/discussions?scope=articles').then((discussionList) => ({
             gameData: null,
-            discussionList: Array.isArray(discussionList)
-              ? discussionList.filter((item) => Boolean(item.article))
-              : [],
+            discussionList,
           }))
         : apiFetch('/discussions?scope=community').then((discussionList) => ({
             gameData: null,
@@ -113,11 +111,11 @@ export default function CommunityPage({ games = [], genres = [] }) {
     const title = topicTitle.trim();
     const body = topicBody.trim();
     if (!title || title.length > 140) {
-      setActionError(`${t('topicTitleLabel')} (1–140)`);
+      setActionError(`${t('topicTitleLabel')} (1-140)`);
       return;
     }
     if (!body || body.length > 2000) {
-      setActionError(`${t('topicBodyLabel')} (1–2000)`);
+      setActionError(`${t('topicBodyLabel')} (1-2000)`);
       return;
     }
 
@@ -343,7 +341,7 @@ export default function CommunityPage({ games = [], genres = [] }) {
                 setActionError('');
               }}
             >
-              General Forum
+              {t('generalForumTab')}
             </button>
             <button
               type="button"
@@ -355,7 +353,7 @@ export default function CommunityPage({ games = [], genres = [] }) {
                 setActionError('');
               }}
             >
-              All Article Talk
+              {t('allArticleTalkTab')}
             </button>
           </div>
         )}

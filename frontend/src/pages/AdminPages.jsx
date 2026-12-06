@@ -412,10 +412,6 @@ export function AdminReviewPage({ games, genres, onArticlesChanged }) {
         <div className="mw-review-list">
           {pending.map((rev) => {
             const isExpanded = Boolean(expandedIds[rev._id]);
-            const liveGame = games.find((entry) => entry._id === rev.article?._id);
-            const oldSnapshot = liveGame?.genre
-              ? { ...rev.article, genre: liveGame.genre }
-              : rev.article;
 
             return (
               <article key={rev._id} className="mw-review-card">
@@ -476,7 +472,7 @@ export function AdminReviewPage({ games, genres, onArticlesChanged }) {
 
                 {isExpanded && (
                   <DiffViewer
-                    oldSnapshot={oldSnapshot}
+                    oldSnapshot={rev.article}
                     newSnapshot={rev}
                     oldLabel={`Live v${rev.article?.version}`}
                     newLabel={`Proposed #${rev.revisionNumber}`}
@@ -927,6 +923,18 @@ export function AdminUsersPage({ games, genres, onArticlesChanged }) {
     }
   }
 
+  const articleSearchNeedle = articleSearch.trim().toLowerCase();
+  const filteredArticles = allArticles.filter((g) => {
+    if (!articleSearchNeedle) {
+      return true;
+    }
+    return (
+      String(g.title || '').toLowerCase().includes(articleSearchNeedle) ||
+      String(g.slug || '').toLowerCase().includes(articleSearchNeedle) ||
+      String(g.developer || '').toLowerCase().includes(articleSearchNeedle)
+    );
+  });
+
   return (
     <AdminAccessGate
       games={games}
@@ -1112,124 +1120,108 @@ export function AdminUsersPage({ games, genres, onArticlesChanged }) {
 
           {loadingArticles ? (
             <div className="mw-empty-state">Loading articles...</div>
-          ) : (() => {
-            const needle = articleSearch.trim().toLowerCase();
-            const filtered = allArticles.filter((g) => {
-              if (!needle) {
-                return true;
-              }
-              return (
-                String(g.title || '').toLowerCase().includes(needle) ||
-                String(g.slug || '').toLowerCase().includes(needle) ||
-                String(g.developer || '').toLowerCase().includes(needle)
-              );
-            });
-
-            if (filtered.length === 0) {
-              return <div className="mw-empty-state">No matching articles found.</div>;
-            }
-
-            return (
-              <div className="mw-table-wrap">
-                <table className="mw-directory-table">
-                  <thead>
-                    <tr>
-                      <th>Article</th>
-                      <th>Status</th>
-                      <th>Editorial team</th>
-                      <th>Edit policy</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filtered.map((g) => {
-                      const currentTeamId = g.editorialTeam?._id || g.editorialTeam || '';
-                      const currentPolicy = g.editPolicy || 'open';
-                      return (
-                        <tr key={g._id || g.slug}>
-                          <td>
-                            <Link to={`/games/${g.slug}`} className="mw-article-link">
-                              {g.title}
+          ) : filteredArticles.length === 0 ? (
+            <div className="mw-empty-state">No matching articles found.</div>
+          ) : (
+            <div className="mw-table-wrap">
+              <table className="mw-directory-table">
+                <thead>
+                  <tr>
+                    <th>Article</th>
+                    <th>Status</th>
+                    <th>Editorial team</th>
+                    <th>Edit policy</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredArticles.map((g) => {
+                    const currentTeamId = g.editorialTeam?._id || g.editorialTeam || '';
+                    const currentPolicy = g.editPolicy || 'open';
+                    return (
+                      <tr key={g._id || g.slug}>
+                        <td>
+                          <Link to={`/games/${g.slug}`} className="mw-article-link">
+                            {g.title}
+                          </Link>
+                          <div className="mw-entry-meta">
+                            <code>{g.slug}</code> &middot; {g.developer} ({g.releaseYear})
+                          </div>
+                        </td>
+                        <td>
+                          <span
+                            className={
+                              g.archived
+                                ? 'mw-status-badge mw-status-rejected'
+                                : 'mw-status-badge mw-status-approved'
+                            }
+                          >
+                            {g.archived ? 'Archived' : 'Active'}
+                          </span>
+                        </td>
+                        <td>
+                          <select
+                            aria-label={`Editorial team for ${g.title}`}
+                            className="mw-table-select"
+                            value={currentTeamId}
+                            disabled={Boolean(busyKey)}
+                            onChange={(event) =>
+                              handleGovernanceChange(g, event.target.value, currentPolicy)
+                            }
+                          >
+                            <option value="">None</option>
+                            {teamsList.map((team) => (
+                              <option key={team._id} value={team._id}>
+                                {team.name}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td>
+                          <select
+                            aria-label={`Edit policy for ${g.title}`}
+                            className="mw-table-select"
+                            value={currentPolicy}
+                            disabled={Boolean(busyKey)}
+                            onChange={(event) =>
+                              handleGovernanceChange(g, currentTeamId, event.target.value)
+                            }
+                          >
+                            <option value="open">Open</option>
+                            <option value="team_only">Team only</option>
+                            <option value="admin_locked">Admin locked</option>
+                          </select>
+                        </td>
+                        <td>
+                          <div className="mw-inline-actions">
+                            <Link to={`/games/${g.slug}/edit`} className="mw-button">
+                              Edit
                             </Link>
-                            <div className="mw-entry-meta">
-                              <code>{g.slug}</code> &middot; {g.developer} ({g.releaseYear})
-                            </div>
-                          </td>
-                          <td>
-                            <span
+                            <button
+                              type="button"
                               className={
                                 g.archived
-                                  ? 'mw-status-badge mw-status-rejected'
-                                  : 'mw-status-badge mw-status-approved'
+                                  ? 'mw-button mw-button-primary'
+                                  : 'mw-button mw-button-danger'
                               }
-                            >
-                              {g.archived ? 'Archived' : 'Active'}
-                            </span>
-                          </td>
-                          <td>
-                            <select
-                              aria-label={`Editorial team for ${g.title}`}
-                              className="mw-table-select"
-                              value={currentTeamId}
                               disabled={Boolean(busyKey)}
-                              onChange={(event) =>
-                                handleGovernanceChange(g, event.target.value, currentPolicy)
-                              }
+                              onClick={() => handleArchiveToggleInArticles(g)}
                             >
-                              <option value="">None</option>
-                              {teamsList.map((team) => (
-                                <option key={team._id} value={team._id}>
-                                  {team.name}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          <td>
-                            <select
-                              aria-label={`Edit policy for ${g.title}`}
-                              className="mw-table-select"
-                              value={currentPolicy}
-                              disabled={Boolean(busyKey)}
-                              onChange={(event) =>
-                                handleGovernanceChange(g, currentTeamId, event.target.value)
-                              }
-                            >
-                              <option value="open">Open</option>
-                              <option value="team_only">Team only</option>
-                              <option value="admin_locked">Admin locked</option>
-                            </select>
-                          </td>
-                          <td>
-                            <div className="mw-inline-actions">
-                              <Link to={`/games/${g.slug}/edit`} className="mw-button">
-                                Edit
-                              </Link>
-                              <button
-                                type="button"
-                                className={
-                                  g.archived
-                                    ? 'mw-button mw-button-primary'
-                                    : 'mw-button mw-button-danger'
-                                }
-                                disabled={Boolean(busyKey)}
-                                onClick={() => handleArchiveToggleInArticles(g)}
-                              >
-                                {busyKey === `art-archive-${g.slug}`
-                                  ? 'Updating...'
-                                  : g.archived
-                                    ? 'Restore'
-                                    : 'Archive'}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            );
-          })()}
+                              {busyKey === `art-archive-${g.slug}`
+                                ? 'Updating...'
+                                : g.archived
+                                  ? 'Restore'
+                                  : 'Archive'}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </>
       ) : activeTab === 'teams' ? (
         <>
@@ -1320,12 +1312,12 @@ export function AdminUsersPage({ games, genres, onArticlesChanged }) {
                             {team.lead.username}
                           </Link>
                         ) : (
-                          '—'
+                          '-'
                         )}
                       </td>
                       <td>{Array.isArray(team.members) ? team.members.length : 0}</td>
                       <td>{team.articleCount ?? 0}</td>
-                      <td>{team.description || '—'}</td>
+                      <td>{team.description || '-'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1516,11 +1508,11 @@ export function AdminUsersPage({ games, genres, onArticlesChanged }) {
                               {item.relatedGame.title}
                             </Link>
                           ) : (
-                            '—'
+                            '-'
                           )}
                         </td>
-                        <td>{item.author?.username || '—'}</td>
-                        <td>{rawDate ? new Date(rawDate).toLocaleDateString() : '—'}</td>
+                        <td>{item.author?.username || '-'}</td>
+                        <td>{rawDate ? new Date(rawDate).toLocaleDateString() : '-'}</td>
                         <td>
                           <button
                             type="button"

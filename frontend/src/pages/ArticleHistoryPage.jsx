@@ -229,7 +229,7 @@ export default function ArticleHistoryPage({ games, genres, onArticlesChanged })
                           <span className={STATUS_BADGE_CLASS[rev.status] || 'mw-status-badge'}>
                             {STATUS_LABELS[rev.status] || rev.status}
                           </span>
-                          {rev.teamReviewedBy?.username && (
+                          {rev.teamReviewedBy?.username && rev.status !== 'rejected' && (
                             <span className="mw-status-badge mw-status-approved mw-team-verified-badge">
                               Team verified by{' '}
                               <Link
