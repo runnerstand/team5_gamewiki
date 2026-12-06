@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { usePreferences } from '../context/PreferencesContext.jsx';
 
@@ -14,8 +14,32 @@ export default function WikiSidebar({
   articleSlug = '',
 }) {
   const { user, pendingCount, unreadNotifications } = useAuth();
-  const { language, setLanguage, openAiDrawer, t } = usePreferences();
+  const { language, setLanguage, openAiDrawer, sidebarOpen, setSidebarOpen, t } = usePreferences();
+  const location = useLocation();
   const [activeHeadingId, setActiveHeadingId] = useState('');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+      setSidebarOpen(false);
+    }
+  }, [location.pathname, location.search, setSidebarOpen]);
+
+  useEffect(() => {
+    if (!sidebarOpen) {
+      return undefined;
+    }
+
+    function handleKeyDown(event) {
+      if (event.key === 'Escape' && typeof window !== 'undefined' && window.innerWidth <= 768) {
+        setSidebarOpen(false);
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [sidebarOpen, setSidebarOpen]);
 
   useEffect(() => {
     setActiveHeadingId('');
@@ -62,8 +86,31 @@ export default function WikiSidebar({
   const hasBacklinks = Array.isArray(backlinks) && backlinks.length > 0;
 
   return (
-    <aside className="mw-sidebar" aria-label={t('siteNavigation')}>
-      {Array.isArray(tocHeadings) && tocHeadings.length > 0 && (
+    <>
+      {sidebarOpen && (
+        <div
+          className="mw-sidebar-backdrop"
+          aria-hidden="true"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+      <aside
+        id="mw-site-sidebar"
+        className={sidebarOpen ? 'mw-sidebar mw-sidebar-open' : 'mw-sidebar mw-sidebar-collapsed'}
+        aria-label={t('siteNavigation')}
+      >
+        <div className="mw-sidebar-mobile-header">
+          <span className="mw-sidebar-mobile-title">{t('navigation')}</span>
+          <button
+            type="button"
+            className="mw-button"
+            onClick={() => setSidebarOpen(false)}
+            aria-label={t('closeMenu')}
+          >
+            {t('closeMenu')}
+          </button>
+        </div>
+        {Array.isArray(tocHeadings) && tocHeadings.length > 0 && (
         <div className="mw-portal mw-portal-sticky">
           <h3 className="mw-portal-heading">{t('contents')}</h3>
           <ul className="mw-portal-list">
@@ -150,6 +197,9 @@ export default function WikiSidebar({
         <ul className="mw-portal-list">
           <li>
             <Link to="/community">{t('communityPortal')}</Link>
+          </li>
+          <li>
+            <Link to="/teams">{t('editorialTeams')}</Link>
           </li>
           {user ? (
             <>
@@ -243,6 +293,7 @@ export default function WikiSidebar({
           </li>
         </ul>
       </div>
-    </aside>
+      </aside>
+    </>
   );
 }

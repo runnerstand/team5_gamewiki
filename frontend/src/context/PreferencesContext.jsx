@@ -5,6 +5,7 @@ const THEME_STORAGE_KEY = 'gamevault-theme';
 const FONT_SIZE_STORAGE_KEY = 'gamevault-font-size';
 const READING_WIDTH_STORAGE_KEY = 'gamevault-reading-width';
 const LANGUAGE_STORAGE_KEY = 'gamevault-language';
+const SIDEBAR_STORAGE_KEY = 'gamevault-sidebar-open';
 
 const VALID_THEMES = ['light', 'dark'];
 const VALID_FONT_SIZES = ['small', 'standard', 'large'];
@@ -30,6 +31,18 @@ function writePreference(storageKey, value) {
   }
 }
 
+function readSidebarPreference() {
+  const defaultOpen = typeof window === 'undefined' ? true : window.innerWidth > 768;
+  try {
+    const saved = localStorage.getItem(SIDEBAR_STORAGE_KEY);
+    if (saved === 'true') return true;
+    if (saved === 'false') return false;
+    return defaultOpen;
+  } catch {
+    return defaultOpen;
+  }
+}
+
 export function PreferencesProvider({ children }) {
   const [theme, setThemeState] = useState(() =>
     readPreference(THEME_STORAGE_KEY, VALID_THEMES, 'dark')
@@ -43,7 +56,18 @@ export function PreferencesProvider({ children }) {
   const [language, setLanguageState] = useState(() =>
     readPreference(LANGUAGE_STORAGE_KEY, VALID_LANGUAGES, 'en')
   );
+  const [sidebarOpen, setSidebarOpenState] = useState(() => readSidebarPreference());
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
+
+  const setSidebarOpen = useCallback((nextValue) => {
+    setSidebarOpenState((prev) =>
+      typeof nextValue === 'function' ? Boolean(nextValue(prev)) : Boolean(nextValue)
+    );
+  }, []);
+
+  const toggleSidebar = useCallback(() => {
+    setSidebarOpenState((prev) => !prev);
+  }, []);
 
   const openAiDrawer = useCallback(() => {
     setAiDrawerOpen(true);
@@ -97,6 +121,11 @@ export function PreferencesProvider({ children }) {
     writePreference(LANGUAGE_STORAGE_KEY, language);
   }, [language]);
 
+  useEffect(() => {
+    document.documentElement.dataset.sidebar = sidebarOpen ? 'open' : 'collapsed';
+    writePreference(SIDEBAR_STORAGE_KEY, String(sidebarOpen));
+  }, [sidebarOpen]);
+
   const t = useCallback((key, vars) => translate(language, key, vars), [language]);
 
   return (
@@ -110,6 +139,9 @@ export function PreferencesProvider({ children }) {
         setReadingWidth,
         language,
         setLanguage,
+        sidebarOpen,
+        setSidebarOpen,
+        toggleSidebar,
         aiDrawerOpen,
         openAiDrawer,
         closeAiDrawer,

@@ -12,7 +12,8 @@ export default function Navbar({ games = [] }) {
     setFontSize,
     readingWidth,
     setReadingWidth,
-    openAiDrawer,
+    sidebarOpen,
+    toggleSidebar,
     t,
   } = usePreferences();
   const navigate = useNavigate();
@@ -117,6 +118,29 @@ export default function Navbar({ games = [] }) {
       </a>
       <div className="mw-header-inner">
         <div className="mw-brand">
+          <button
+            type="button"
+            className="mw-menu-toggle"
+            aria-expanded={sidebarOpen}
+            aria-controls="mw-site-sidebar"
+            aria-label={t('toggleSidebar')}
+            onClick={toggleSidebar}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 18 18"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M2.5 4.5H15.5M2.5 9H15.5M2.5 13.5H15.5"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="square"
+              />
+            </svg>
+          </button>
           <Link to="/" className="mw-wordmark">
             GameVault
           </Link>
@@ -249,10 +273,6 @@ export default function Navbar({ games = [] }) {
                 <Link to="/login">{t('logIn')}</Link>
               </>
             )}
-
-            <button type="button" className="mw-button" onClick={openAiDrawer}>
-              {t('askGameVault')}
-            </button>
 
             <div className="mw-appearance-wrap" ref={appearanceRef}>
               <button

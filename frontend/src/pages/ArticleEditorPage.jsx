@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import TagSelectBox from '../components/TagSelectBox.jsx';
 import WikiMarkdown from '../components/WikiMarkdown.jsx';
 import WikiSidebar from '../components/WikiSidebar.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
-import { apiFetch } from '../lib/api.js';
+import { usePreferences } from '../context/PreferencesContext.jsx';
+import { apiFetch, resolveMediaUrl } from '../lib/api.js';
 
 const STANDARD_PLATFORMS = [
   'PC',
@@ -20,6 +22,18 @@ const STANDARD_PLATFORMS = [
   'Android',
 ];
 
+const STANDARD_MODES = [
+  'Single-player',
+  'Multiplayer',
+  'Cooperative multiplayer',
+  'MMO',
+];
+
+const LOCAL_UPLOAD_RE = /^\/uploads\/[a-zA-Z0-9._-]+$/;
+const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
+const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png'];
+const HISTORY_LIMIT = 60;
+
 const EMPTY_FORM = {
   title: '',
   subtitle: '',
@@ -30,9 +44,8 @@ const EMPTY_FORM = {
   releaseYear: '2024',
   genre: '',
   selectedPlatforms: [],
-  otherPlatforms: '',
   engine: '',
-  modes: '',
+  selectedModes: [],
   coverImage: '',
   coverCaption: '',
   hasSpoilers: false,
@@ -52,21 +65,37 @@ function isValidHttpUrl(value) {
   }
 }
 
-function mapGameToForm(game) {
-  const rawPlatforms = Array.isArray(game.platforms)
-    ? game.platforms.map((item) => String(item || '').trim()).filter(Boolean)
-    : [];
-  const selectedSet = new Set();
-  const otherList = [];
+function isValidCoverUrl(value) {
+  const trimmed = String(value || '').trim();
+  if (!trimmed) return false;
+  return isValidHttpUrl(trimmed) || LOCAL_UPLOAD_RE.test(trimmed);
+}
 
-  for (const platform of rawPlatforms) {
-    if (STANDARD_PLATFORMS.includes(platform)) {
-      selectedSet.add(platform);
-    } else if (!otherList.includes(platform)) {
-      otherList.push(platform);
-    }
+function normalizeTagList(rawItems, standardOptions) {
+  const standardLookup = new Map(standardOptions.map((item) => [item.toLowerCase(), item]));
+  const seen = new Set();
+  const result = [];
+
+  for (const raw of rawItems) {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(standardLookup.get(key) || trimmed);
   }
 
+  return result;
+}
+
+function parseModesString(modesValue) {
+  if (!modesValue) return [];
+  const rawParts = Array.isArray(modesValue) ? modesValue : String(modesValue).split(',');
+  return normalizeTagList(rawParts, STANDARD_MODES);
+}
+
+function mapGameToForm(game) {
+  const rawPlatforms = Array.isArray(game.platforms) ? game.platforms : [];
   return {
     title: game.title || '',
     subtitle: game.subtitle || '',
@@ -76,10 +105,9 @@ function mapGameToForm(game) {
     composer: game.composer || '',
     releaseYear: String(game.releaseYear || ''),
     genre: game.genre?._id || '',
-    selectedPlatforms: STANDARD_PLATFORMS.filter((platform) => selectedSet.has(platform)),
-    otherPlatforms: otherList.join(', '),
+    selectedPlatforms: normalizeTagList(rawPlatforms, STANDARD_PLATFORMS),
     engine: game.engine || '',
-    modes: game.modes || '',
+    selectedModes: parseModesString(game.modes),
     coverImage: game.coverImage || '',
     coverCaption: game.coverCaption || '',
     hasSpoilers: Boolean(game.hasSpoilers),
@@ -97,8 +125,8 @@ function validateForm(form, isEdit) {
     return 'Release year must be an integer between 1950 and 2100.';
   }
   if (!form.genre) return 'Genre is required.';
-  if (form.coverImage.trim() && !isValidHttpUrl(form.coverImage)) {
-    return 'Cover image must be a valid http:// or https:// URL.';
+  if (form.coverImage.trim() && !isValidCoverUrl(form.coverImage)) {
+    return 'Cover image must be an uploaded image or a valid http:// or https:// URL.';
   }
   if (form.coverCaption.trim().length > 200) {
     return 'Cover caption must be at most 200 characters.';
@@ -117,13 +145,24 @@ function validateForm(form, isEdit) {
   return '';
 }
 
-export default function ArticleEditorPage({ games, genres, onArticlesChanged }) {
+function stripInlineMarkdown(text) {
+  return text
+    .replace(/^(#{1,6})\s+/gm, '')
+    .replace(/^(\s*)(?:[-*+]|\d+\.)\s+/gm, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/~~([^~]+)~~/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1');
+}
+
+export default function ArticleEditorPage({ games = [], genres, onArticlesChanged }) {
   const { slug } = useParams();
   const [searchParams] = useSearchParams();
   const isEdit = Boolean(slug);
   const initialTitle = isEdit ? '' : searchParams.get('title') || '';
   const navigate = useNavigate();
   const { user, authLoading } = useAuth();
+  const { t } = usePreferences();
 
   const [form, setForm] = useState(EMPTY_FORM);
   const [genreList, setGenreList] = useState([]);
@@ -135,11 +174,27 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [conflict, setConflict] = useState(null);
-  const [previewFailed, setPreviewFailed] = useState(false);
-  const [formatHelpOpen, setFormatHelpOpen] = useState(false);
+  const [cardPreviewFailed, setCardPreviewFailed] = useState(false);
+
+  const [coverModalOpen, setCoverModalOpen] = useState(false);
+  const [draftCoverUrl, setDraftCoverUrl] = useState('');
+  const [draftCoverCaption, setDraftCoverCaption] = useState('');
+  const [coverUploading, setCoverUploading] = useState(false);
+  const [coverUploadError, setCoverUploadError] = useState('');
+  const [coverDragActive, setCoverDragActive] = useState(false);
+  const [modalPreviewFailed, setModalPreviewFailed] = useState(false);
+
+  const [undoStack, setUndoStack] = useState([]);
+  const [redoStack, setRedoStack] = useState([]);
+  const [openMenu, setOpenMenu] = useState('');
+  const [linkQuery, setLinkQuery] = useState('');
 
   const contentTextareaRef = useRef(null);
   const pendingSelectionRef = useRef(null);
+  const savedSelectionRef = useRef({ start: 0, end: 0 });
+  const toolbarRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const linkSearchInputRef = useRef(null);
 
   useEffect(() => {
     document.title = isEdit
@@ -162,8 +217,58 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
   }, [form.content]);
 
   useEffect(() => {
-    setPreviewFailed(false);
+    setCardPreviewFailed(false);
   }, [form.coverImage]);
+
+  useEffect(() => {
+    setModalPreviewFailed(false);
+  }, [draftCoverUrl]);
+
+  useEffect(() => {
+    if (!openMenu) {
+      return undefined;
+    }
+
+    if (openMenu === 'link') {
+      linkSearchInputRef.current?.focus();
+    }
+
+    function handlePointerDown(event) {
+      if (toolbarRef.current && !toolbarRef.current.contains(event.target)) {
+        setOpenMenu('');
+      }
+    }
+
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') {
+        setOpenMenu('');
+      }
+    }
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openMenu]);
+
+  useEffect(() => {
+    if (!coverModalOpen) {
+      return undefined;
+    }
+
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') {
+        setCoverModalOpen(false);
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [coverModalOpen]);
 
   useEffect(() => {
     if (authLoading || !user) {
@@ -178,6 +283,9 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
     setConflict(null);
     setPreviewMode(false);
     setBaseVersion(1);
+    setUndoStack([]);
+    setRedoStack([]);
+    setOpenMenu('');
 
     const requests = [apiFetch('/genres')];
     if (isEdit) {
@@ -217,27 +325,59 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
     };
   }
 
-  function handleTogglePlatform(platform) {
-    setForm((prev) => {
-      const exists = prev.selectedPlatforms.includes(platform);
-      const nextSelected = exists
-        ? prev.selectedPlatforms.filter((item) => item !== platform)
-        : STANDARD_PLATFORMS.filter(
-            (item) => item === platform || prev.selectedPlatforms.includes(item)
-          );
-      return { ...prev, selectedPlatforms: nextSelected };
-    });
+  function commitContentChange(nextContent, nextSelection = null) {
+    if (nextContent === form.content) {
+      return;
+    }
+    setUndoStack((prev) => [...prev.slice(-(HISTORY_LIMIT - 1)), form.content]);
+    setRedoStack([]);
+    if (nextSelection) {
+      pendingSelectionRef.current = nextSelection;
+    }
+    setForm((prev) => ({ ...prev, content: nextContent }));
+  }
+
+  function handleContentChange(event) {
+    commitContentChange(event.target.value);
+  }
+
+  function handleUndo() {
+    if (undoStack.length === 0) {
+      return;
+    }
+    const previousContent = undoStack[undoStack.length - 1];
+    setUndoStack((prev) => prev.slice(0, -1));
+    setRedoStack((prev) => [...prev.slice(-(HISTORY_LIMIT - 1)), form.content]);
+    setForm((prev) => ({ ...prev, content: previousContent }));
+    contentTextareaRef.current?.focus();
+  }
+
+  function handleRedo() {
+    if (redoStack.length === 0) {
+      return;
+    }
+    const nextContent = redoStack[redoStack.length - 1];
+    setRedoStack((prev) => prev.slice(0, -1));
+    setUndoStack((prev) => [...prev.slice(-(HISTORY_LIMIT - 1)), form.content]);
+    setForm((prev) => ({ ...prev, content: nextContent }));
+    contentTextareaRef.current?.focus();
+  }
+
+  function getSelectionBounds() {
+    const textarea = contentTextareaRef.current;
+    const currentValue = form.content;
+    if (!textarea) {
+      return { start: currentValue.length, end: currentValue.length };
+    }
+    return {
+      start: textarea.selectionStart ?? currentValue.length,
+      end: textarea.selectionEnd ?? currentValue.length,
+    };
   }
 
   function insertMarkdownSyntax(before, after = '', placeholder = '', requireLineStart = false) {
-    const textarea = contentTextareaRef.current;
-    if (!textarea) {
-      return;
-    }
-
     const currentValue = form.content;
-    const start = textarea.selectionStart ?? currentValue.length;
-    const end = textarea.selectionEnd ?? currentValue.length;
+    const { start, end } = getSelectionBounds();
     const selected = currentValue.slice(start, end);
     const linePrefix =
       requireLineStart && start > 0 && currentValue[start - 1] !== '\n' ? '\n' : '';
@@ -248,8 +388,238 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
     const cursorStart = start + fullBefore.length;
     const cursorEnd = cursorStart + inner.length;
 
-    pendingSelectionRef.current = { start: cursorStart, end: cursorEnd };
-    setForm((prev) => ({ ...prev, content: nextValue }));
+    setOpenMenu('');
+    commitContentChange(nextValue, { start: cursorStart, end: cursorEnd });
+  }
+
+  function applyHeading(level) {
+    const currentValue = form.content;
+    const { start, end } = getSelectionBounds();
+    const lineStart = currentValue.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+    const rawLineEnd = currentValue.indexOf('\n', end);
+    const lineEnd = rawLineEnd === -1 ? currentValue.length : rawLineEnd;
+    const block = currentValue.slice(lineStart, lineEnd);
+    const lines = block.split('\n');
+    const prefix = level > 0 ? `${'#'.repeat(level)} ` : '';
+    const placeholder = level === 2 ? 'Section heading' : level === 3 ? 'Subsection heading' : '';
+
+    let nextBlock;
+    let cursorStart;
+    let cursorEnd;
+
+    if (lines.length === 1 && !lines[0].trim() && level > 0) {
+      nextBlock = `${prefix}${placeholder}`;
+      cursorStart = lineStart + prefix.length;
+      cursorEnd = cursorStart + placeholder.length;
+    } else {
+      const transformed = lines.map((line) => {
+        const cleaned = line.replace(/^#{1,6}\s*/, '');
+        return prefix ? `${prefix}${cleaned}` : cleaned;
+      });
+      nextBlock = transformed.join('\n');
+      cursorStart = lineStart;
+      cursorEnd = lineStart + nextBlock.length;
+    }
+
+    const nextValue = currentValue.slice(0, lineStart) + nextBlock + currentValue.slice(lineEnd);
+    setOpenMenu('');
+    commitContentChange(nextValue, { start: cursorStart, end: cursorEnd });
+  }
+
+  function applyList(kind) {
+    const currentValue = form.content;
+    const { start, end } = getSelectionBounds();
+    const lineStart = currentValue.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+    const rawLineEnd = currentValue.indexOf('\n', end);
+    const lineEnd = rawLineEnd === -1 ? currentValue.length : rawLineEnd;
+    const block = currentValue.slice(lineStart, lineEnd);
+    const lines = block.split('\n');
+
+    let nextBlock;
+    let cursorStart;
+    let cursorEnd;
+
+    if (lines.length === 1 && !lines[0].trim()) {
+      const marker = kind === 'numbered' ? '1. ' : '- ';
+      const placeholder = 'List item';
+      nextBlock = `${marker}${placeholder}`;
+      cursorStart = lineStart + marker.length;
+      cursorEnd = cursorStart + placeholder.length;
+    } else {
+      let itemIndex = 0;
+      const transformed = lines.map((line) => {
+        const cleaned = line.replace(/^(\s*)(?:[-*+]|\d+\.)\s+/, '$1');
+        itemIndex += 1;
+        const marker = kind === 'numbered' ? `${itemIndex}. ` : '- ';
+        return `${marker}${cleaned}`;
+      });
+      nextBlock = transformed.join('\n');
+      cursorStart = lineStart;
+      cursorEnd = lineStart + nextBlock.length;
+    }
+
+    const nextValue = currentValue.slice(0, lineStart) + nextBlock + currentValue.slice(lineEnd);
+    setOpenMenu('');
+    commitContentChange(nextValue, { start: cursorStart, end: cursorEnd });
+  }
+
+  function handleClearFormatting() {
+    const currentValue = form.content;
+    const { start, end } = getSelectionBounds();
+    let rangeStart = start;
+    let rangeEnd = end;
+
+    if (rangeStart === rangeEnd) {
+      rangeStart = currentValue.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+      const rawLineEnd = currentValue.indexOf('\n', end);
+      rangeEnd = rawLineEnd === -1 ? currentValue.length : rawLineEnd;
+    }
+
+    const targetSlice = currentValue.slice(rangeStart, rangeEnd);
+    const cleaned = stripInlineMarkdown(targetSlice);
+    const nextValue = currentValue.slice(0, rangeStart) + cleaned + currentValue.slice(rangeEnd);
+    setOpenMenu('');
+    commitContentChange(nextValue, { start: rangeStart, end: rangeStart + cleaned.length });
+  }
+
+  function handleToggleLinkPopover() {
+    if (openMenu === 'link') {
+      setOpenMenu('');
+      return;
+    }
+    const bounds = getSelectionBounds();
+    savedSelectionRef.current = bounds;
+    const selectedText = form.content.slice(bounds.start, bounds.end).trim();
+    setLinkQuery(selectedText);
+    setOpenMenu('link');
+  }
+
+  function handleInsertWikiLink(targetTitle) {
+    const cleanTarget = String(targetTitle || '').trim();
+    if (!cleanTarget) {
+      return;
+    }
+    const currentValue = form.content;
+    const { start, end } = savedSelectionRef.current;
+    const selected = currentValue.slice(start, end);
+    const trimmedSelected = selected.trim();
+    const insertion =
+      trimmedSelected && trimmedSelected.toLowerCase() !== cleanTarget.toLowerCase()
+        ? `[[${cleanTarget}|${trimmedSelected}]]`
+        : `[[${cleanTarget}]]`;
+
+    const nextValue = currentValue.slice(0, start) + insertion + currentValue.slice(end);
+    const cursorEnd = start + insertion.length;
+    setOpenMenu('');
+    setLinkQuery('');
+    commitContentChange(nextValue, { start: cursorEnd, end: cursorEnd });
+  }
+
+  function handleTextareaKeyDown(event) {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) {
+      return;
+    }
+    const lowerKey = event.key.toLowerCase();
+    if (lowerKey === 'b') {
+      event.preventDefault();
+      insertMarkdownSyntax('**', '**', 'bold text');
+    } else if (lowerKey === 'i') {
+      event.preventDefault();
+      insertMarkdownSyntax('*', '*', 'italic text');
+    }
+  }
+
+  function openCoverModal() {
+    setDraftCoverUrl(form.coverImage);
+    setDraftCoverCaption(form.coverCaption);
+    setCoverUploadError('');
+    setCoverDragActive(false);
+    setModalPreviewFailed(false);
+    setCoverModalOpen(true);
+  }
+
+  function closeCoverModal() {
+    if (coverUploading) {
+      return;
+    }
+    setCoverModalOpen(false);
+    setCoverDragActive(false);
+  }
+
+  async function handleCoverFileUpload(file) {
+    if (!file) {
+      return;
+    }
+    const lowerName = String(file.name || '').toLowerCase();
+    const hasAllowedExt =
+      lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg') || lowerName.endsWith('.png');
+    if (!ALLOWED_MIME_TYPES.includes(file.type) && !(file.type === '' && hasAllowedExt)) {
+      setCoverUploadError('Only JPEG (.jpg) and PNG (.png) images are allowed.');
+      return;
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setCoverUploadError('Cover image must be 2 MB or smaller.');
+      return;
+    }
+
+    setCoverUploadError('');
+    setCoverUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('cover', file);
+      const data = await apiFetch('/uploads/cover', {
+        method: 'POST',
+        body: formData,
+      });
+      setDraftCoverUrl(data.url || '');
+      setModalPreviewFailed(false);
+    } catch (err) {
+      setCoverUploadError(err.message);
+    } finally {
+      setCoverUploading(false);
+    }
+  }
+
+  function handleCoverFileInputChange(event) {
+    const picked = event.target.files?.[0];
+    event.target.value = '';
+    handleCoverFileUpload(picked);
+  }
+
+  function handleCoverDrop(event) {
+    event.preventDefault();
+    setCoverDragActive(false);
+    const dropped = event.dataTransfer?.files?.[0];
+    handleCoverFileUpload(dropped);
+  }
+
+  function handleApplyCoverModal() {
+    const trimmedUrl = draftCoverUrl.trim();
+    const trimmedCaption = draftCoverCaption.trim();
+    if (trimmedUrl && !isValidCoverUrl(trimmedUrl)) {
+      setCoverUploadError(
+        'Enter an uploaded image path (/uploads/...) or a valid http:// or https:// URL.'
+      );
+      return;
+    }
+    if (trimmedCaption.length > 200) {
+      setCoverUploadError('Cover caption must be at most 200 characters.');
+      return;
+    }
+    setForm((prev) => ({
+      ...prev,
+      coverImage: trimmedUrl,
+      coverCaption: trimmedCaption,
+    }));
+    setCoverModalOpen(false);
+  }
+
+  function handleRemoveCover() {
+    setForm((prev) => ({
+      ...prev,
+      coverImage: '',
+      coverCaption: '',
+    }));
   }
 
   function handleReloadLatestVersion() {
@@ -270,6 +640,8 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
     setBaseVersion(conflict.serverVersion);
     setConflict(null);
     setPreviewMode(false);
+    setUndoStack([]);
+    setRedoStack([]);
     setError('');
     setNotice(`Loaded server revision v${conflict.serverVersion} into the editor.`);
   }
@@ -282,19 +654,8 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
       return;
     }
 
-    const parsedOtherPlatforms = form.otherPlatforms
-      .split(',')
-      .map((item) => item.trim())
-      .filter(Boolean);
-    const seenPlatforms = new Set();
-    const platforms = [];
-    for (const item of [...form.selectedPlatforms, ...parsedOtherPlatforms]) {
-      const key = item.toLowerCase();
-      if (!seenPlatforms.has(key)) {
-        seenPlatforms.add(key);
-        platforms.push(item);
-      }
-    }
+    const platforms = normalizeTagList(form.selectedPlatforms, STANDARD_PLATFORMS);
+    const modes = normalizeTagList(form.selectedModes, STANDARD_MODES).join(', ');
 
     const payload = {
       title: form.title.trim(),
@@ -307,7 +668,7 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
       genre: form.genre,
       platforms,
       engine: form.engine.trim(),
-      modes: form.modes.trim(),
+      modes,
       coverImage: form.coverImage.trim(),
       coverCaption: form.coverCaption.trim(),
       hasSpoilers: Boolean(form.hasSpoilers),
@@ -337,9 +698,7 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
           return;
         }
 
-        setNotice(
-          'Your edit has been submitted to the admin review queue and will appear live once approved.'
-        );
+        setNotice(result.message || 'Your edit has been submitted for review.');
         setForm((prev) => ({ ...prev, editSummary: '' }));
       } else {
         const result = await apiFetch('/games', {
@@ -403,14 +762,32 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
   }
 
   const trimmedCoverImage = form.coverImage.trim();
-  const hasValidCoverUrl = isValidHttpUrl(trimmedCoverImage);
+  const hasValidCoverUrl = isValidCoverUrl(trimmedCoverImage);
+  const resolvedCardCover = hasValidCoverUrl ? resolveMediaUrl(trimmedCoverImage) : '';
+
+  const trimmedDraftUrl = draftCoverUrl.trim();
+  const hasValidDraftCover = isValidCoverUrl(trimmedDraftUrl);
+  const resolvedModalCover = hasValidDraftCover ? resolveMediaUrl(trimmedDraftUrl) : '';
+
+  const normalizedLinkNeedle = linkQuery.trim().toLowerCase();
+  const matchedLinkGames = (Array.isArray(games) ? games : [])
+    .filter((entry) => {
+      if (!normalizedLinkNeedle) return true;
+      return String(entry.title || '').toLowerCase().includes(normalizedLinkNeedle);
+    })
+    .slice(0, 8);
+  const hasExactLinkMatch = matchedLinkGames.some(
+    (entry) => String(entry.title || '').toLowerCase() === normalizedLinkNeedle
+  );
 
   return (
     <div className="mw-frame">
       <WikiSidebar games={games} genres={genres} activeGenre="all" />
       <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
-          <span className="mw-tab active">{isEdit ? `Editing ${form.title || slug}` : 'New article'}</span>
+          <span className="mw-tab active">
+            {isEdit ? `Editing ${form.title || slug}` : 'New article'}
+          </span>
           <div className="mw-tabs-group">
             {isEdit && (
               <Link to={`/games/${slug}`} className="mw-tab-link">
@@ -462,9 +839,7 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
                       {conflict.serverGame.genre?.name} &middot; Year:{' '}
                       {conflict.serverGame.releaseYear}
                     </p>
-                    <p className="mw-conflict-meta">
-                      Summary: {conflict.serverGame.summary}
-                    </p>
+                    <p className="mw-conflict-meta">Summary: {conflict.serverGame.summary}</p>
                     <textarea
                       readOnly
                       rows={10}
@@ -497,11 +872,7 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
                       Reload latest version and re-apply
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className="mw-button"
-                    onClick={handleLoadServerCopy}
-                  >
+                  <button type="button" className="mw-button" onClick={handleLoadServerCopy}>
                     Discard my edits and load server copy
                   </button>
                 </div>
@@ -604,7 +975,12 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
 
                   <div className="mw-form-field">
                     <label htmlFor="ed-genre">Genre *</label>
-                    <select id="ed-genre" value={form.genre} onChange={updateField('genre')}>
+                    <select
+                      id="ed-genre"
+                      className="mw-select-box"
+                      value={form.genre}
+                      onChange={updateField('genre')}
+                    >
                       <option value="">Select genre</option>
                       {genreList.map((g) => (
                         <option key={g._id} value={g._id}>
@@ -624,95 +1000,69 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
                     />
                   </div>
 
-                  <div className="mw-form-field">
-                    <label htmlFor="ed-modes">Modes</label>
-                    <input
-                      id="ed-modes"
-                      type="text"
-                      value={form.modes}
-                      onChange={updateField('modes')}
-                      placeholder="Single-player, multiplayer"
-                    />
-                  </div>
+                  <TagSelectBox
+                    id="ed-platforms"
+                    label="Platforms"
+                    options={STANDARD_PLATFORMS}
+                    selected={form.selectedPlatforms}
+                    onChange={(next) => setForm((prev) => ({ ...prev, selectedPlatforms: next }))}
+                    placeholder="Select platforms..."
+                    customPlaceholder="Add other platform..."
+                    addButtonLabel="Add"
+                  />
 
-                  <div className="mw-form-field">
-                    <label htmlFor="ed-cover-image">Cover image URL</label>
-                    <input
-                      id="ed-cover-image"
-                      type="url"
-                      value={form.coverImage}
-                      onChange={updateField('coverImage')}
-                      placeholder="https://..."
-                    />
-                  </div>
-
-                  <div className="mw-form-field">
-                    <label htmlFor="ed-cover-caption">Cover caption</label>
-                    <input
-                      id="ed-cover-caption"
-                      type="text"
-                      maxLength={200}
-                      value={form.coverCaption}
-                      onChange={updateField('coverCaption')}
-                      placeholder="e.g. North American cover art"
-                    />
-                  </div>
+                  <TagSelectBox
+                    id="ed-modes"
+                    label="Modes"
+                    options={STANDARD_MODES}
+                    selected={form.selectedModes}
+                    onChange={(next) => setForm((prev) => ({ ...prev, selectedModes: next }))}
+                    placeholder="Select modes..."
+                    customPlaceholder="Add other mode..."
+                    addButtonLabel="Add"
+                  />
                 </div>
 
-                <div className="mw-platform-section">
-                  <span id="ed-platforms-label" className="mw-control-label">
-                    Platforms
-                  </span>
-                  <div
-                    className="mw-platform-grid"
-                    role="group"
-                    aria-labelledby="ed-platforms-label"
-                  >
-                    {STANDARD_PLATFORMS.map((platform) => (
-                      <label key={platform} className="mw-platform-option">
-                        <input
-                          type="checkbox"
-                          checked={form.selectedPlatforms.includes(platform)}
-                          onChange={() => handleTogglePlatform(platform)}
-                        />
-                        <span>{platform}</span>
-                      </label>
-                    ))}
-                  </div>
-                  <div className="mw-form-field">
-                    <label htmlFor="ed-other-platforms">
-                      Other platforms (comma-separated)
-                    </label>
-                    <input
-                      id="ed-other-platforms"
-                      type="text"
-                      value={form.otherPlatforms}
-                      onChange={updateField('otherPlatforms')}
-                      placeholder="e.g. PlayStation 2, GameCube, Steam Deck"
-                    />
-                  </div>
-                </div>
-
-                {hasValidCoverUrl && (
-                  <div className="mw-cover-preview">
-                    {previewFailed ? (
-                      <p className="mw-cover-preview-error">
-                        Could not load cover image preview from that URL.
-                      </p>
+                <div className="mw-cover-field-card">
+                  <div className="mw-cover-field-thumb">
+                    {resolvedCardCover && !cardPreviewFailed ? (
+                      <img
+                        src={resolvedCardCover}
+                        alt={form.coverCaption.trim() || form.title.trim() || 'Cover image'}
+                        onError={() => setCardPreviewFailed(true)}
+                      />
                     ) : (
-                      <figure className="mw-cover-preview-figure">
-                        <img
-                          src={trimmedCoverImage}
-                          alt={form.coverCaption.trim() || form.title.trim() || 'Cover preview'}
-                          onError={() => setPreviewFailed(true)}
-                        />
-                        {form.coverCaption.trim() && (
-                          <figcaption>{form.coverCaption.trim()}</figcaption>
-                        )}
-                      </figure>
+                      <span className="mw-cover-field-placeholder">No cover</span>
                     )}
                   </div>
-                )}
+                  <div className="mw-cover-field-info">
+                    <span className="mw-control-label">Cover image</span>
+                    <p className="mw-cover-field-caption">
+                      {trimmedCoverImage
+                        ? form.coverCaption.trim() || 'Cover image attached (no caption set).'
+                        : 'Upload a .jpg/.png image or paste an image URL for the article infobox.'}
+                    </p>
+                    {cardPreviewFailed && trimmedCoverImage && (
+                      <p className="mw-cover-preview-error">
+                        Could not load cover preview from the current image URL.
+                      </p>
+                    )}
+                    <div className="mw-inline-actions">
+                      <button type="button" className="mw-button" onClick={openCoverModal}>
+                        {t('chooseCoverImage')}
+                      </button>
+                      {(trimmedCoverImage || form.coverCaption.trim()) && (
+                        <button
+                          type="button"
+                          className="mw-button mw-button-danger"
+                          onClick={handleRemoveCover}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
 
                 <div className="mw-form-field">
                   <label htmlFor="ed-summary">Lead summary * (max 500 characters)</label>
@@ -740,11 +1090,6 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
 
               <fieldset className="mw-fieldset">
                 <legend>Article body (Markdown and [[Wikilinks]])</legend>
-                <p className="mw-editor-hint">
-                  Embed captioned images with <code>![Caption](https://...)</code>. Maintain a
-                  neutral, factual encyclopedic tone with no gameplay walkthroughs or strategy
-                  guides.
-                </p>
                 <div className="mw-editor-tabs">
                   <button
                     type="button"
@@ -764,80 +1109,312 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
 
                 {previewMode ? (
                   <div className="mw-preview-box mw-article-section">
-                    <WikiMarkdown
-                      content={form.content}
-                      games={games}
-                      user={user}
-                    />
+                    <WikiMarkdown content={form.content} games={games} user={user} />
                   </div>
                 ) : (
                   <>
-                    <div className="mw-format-help-wrap">
-                      <button
-                        type="button"
-                        className="mw-button"
-                        aria-expanded={formatHelpOpen}
-                        aria-controls="ed-format-help-panel"
-                        onClick={() => setFormatHelpOpen((prev) => !prev)}
-                      >
-                        Formatting help
-                      </button>
-                      {formatHelpOpen && (
-                        <div id="ed-format-help-panel" className="mw-format-help-panel">
-                          <div className="mw-format-buttons">
-                            <button
-                              type="button"
-                              className="mw-button"
-                              onClick={() => insertMarkdownSyntax('## ', '', 'Heading', true)}
-                            >
-                              ## Heading
-                            </button>
-                            <button
-                              type="button"
-                              className="mw-button"
-                              onClick={() => insertMarkdownSyntax('### ', '', 'Subheading', true)}
-                            >
-                              ### Subheading
-                            </button>
-                            <button
-                              type="button"
-                              className="mw-button"
-                              onClick={() => insertMarkdownSyntax('**', '**', 'bold text')}
-                            >
-                              **Bold**
-                            </button>
-                            <button
-                              type="button"
-                              className="mw-button"
-                              onClick={() => insertMarkdownSyntax('[[', ']]', 'Wiki Link')}
-                            >
-                              [[Wiki Link]]
-                            </button>
-                            <button
-                              type="button"
-                              className="mw-button"
-                              onClick={() =>
-                                insertMarkdownSyntax('![', '](https://)', 'Caption')
-                              }
-                            >
-                              ![Caption](url)
-                            </button>
-                          </div>
-                          <p className="mw-editor-hint">
-                            Keep articles neutral, factual, and encyclopedic: document gameplay
-                            systems, development history, and reception with zero walkthroughs or
-                            strategy guides.
-                          </p>
+                    <div
+                      className="mw-ve-toolbar"
+                      role="toolbar"
+                      aria-label="Article formatting toolbar"
+                      ref={toolbarRef}
+                    >
+                      <div className="mw-ve-group">
+                        <button
+                          type="button"
+                          className="mw-ve-btn"
+                          onClick={handleUndo}
+                          disabled={undoStack.length === 0}
+                          title={t('toolbarUndo')}
+                          aria-label={t('toolbarUndo')}
+                        >
+                          &#8630; {t('toolbarUndo')}
+                        </button>
+                        <button
+                          type="button"
+                          className="mw-ve-btn"
+                          onClick={handleRedo}
+                          disabled={redoStack.length === 0}
+                          title={t('toolbarRedo')}
+                          aria-label={t('toolbarRedo')}
+                        >
+                          &#8631; {t('toolbarRedo')}
+                        </button>
+                      </div>
+
+                      <div className="mw-ve-group">
+                        <div className="mw-ve-dropdown-wrap">
+                          <button
+                            type="button"
+                            className={
+                              openMenu === 'heading' ? 'mw-ve-btn mw-ve-btn-active' : 'mw-ve-btn'
+                            }
+                            aria-expanded={openMenu === 'heading'}
+                            aria-haspopup="menu"
+                            onClick={() =>
+                              setOpenMenu((prev) => (prev === 'heading' ? '' : 'heading'))
+                            }
+                          >
+                            {t('toolbarHeading')} &#9662;
+                          </button>
+                          {openMenu === 'heading' && (
+                            <div className="mw-ve-menu" role="menu">
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="mw-ve-menu-item"
+                                onClick={() => applyHeading(0)}
+                              >
+                                Paragraph
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="mw-ve-menu-item mw-ve-menu-h2"
+                                onClick={() => applyHeading(2)}
+                              >
+                                ## Section
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="mw-ve-menu-item mw-ve-menu-h3"
+                                onClick={() => applyHeading(3)}
+                              >
+                                ### Subsection
+                              </button>
+                            </div>
+                          )}
                         </div>
-                      )}
+
+                        <div className="mw-ve-dropdown-wrap">
+                          <button
+                            type="button"
+                            className={
+                              openMenu === 'style' ? 'mw-ve-btn mw-ve-btn-active' : 'mw-ve-btn'
+                            }
+                            aria-expanded={openMenu === 'style'}
+                            aria-haspopup="menu"
+                            aria-label={t('toolbarTextStyle')}
+                            onClick={() =>
+                              setOpenMenu((prev) => (prev === 'style' ? '' : 'style'))
+                            }
+                          >
+                            <strong>A</strong> &#9662;
+                          </button>
+                          {openMenu === 'style' && (
+                            <div className="mw-ve-menu" role="menu">
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="mw-ve-menu-item"
+                                onClick={() => insertMarkdownSyntax('**', '**', 'bold text')}
+                              >
+                                <span>
+                                  <strong>Bold</strong>
+                                </span>
+                                <kbd className="mw-ve-kbd">Ctrl+B</kbd>
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="mw-ve-menu-item"
+                                onClick={() => insertMarkdownSyntax('*', '*', 'italic text')}
+                              >
+                                <span>
+                                  <em>Italic</em>
+                                </span>
+                                <kbd className="mw-ve-kbd">Ctrl+I</kbd>
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="mw-ve-menu-item"
+                                onClick={() => insertMarkdownSyntax('~~', '~~', 'strikethrough')}
+                              >
+                                <span>
+                                  <s>Strikethrough</s>
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="mw-ve-menu-item"
+                                onClick={() => insertMarkdownSyntax('`', '`', 'code')}
+                              >
+                                <span>
+                                  <code>Code</code>
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="mw-ve-menu-item mw-ve-menu-divider"
+                                onClick={handleClearFormatting}
+                              >
+                                Clear formatting
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mw-ve-group">
+                        <div className="mw-ve-dropdown-wrap">
+                          <button
+                            type="button"
+                            className={
+                              openMenu === 'link' ? 'mw-ve-btn mw-ve-btn-active' : 'mw-ve-btn'
+                            }
+                            aria-expanded={openMenu === 'link'}
+                            aria-haspopup="dialog"
+                            onClick={handleToggleLinkPopover}
+                          >
+                            [[{t('toolbarWikiLink')}]]
+                          </button>
+                          {openMenu === 'link' && (
+                            <div
+                              className="mw-ve-link-popover"
+                              role="dialog"
+                              aria-label="Insert wiki link"
+                            >
+                              <input
+                                ref={linkSearchInputRef}
+                                type="search"
+                                className="mw-ve-link-input"
+                                value={linkQuery}
+                                onChange={(event) => setLinkQuery(event.target.value)}
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Enter') {
+                                    event.preventDefault();
+                                    if (linkQuery.trim()) {
+                                      handleInsertWikiLink(linkQuery.trim());
+                                    }
+                                  }
+                                }}
+                                placeholder="Search articles or type a title..."
+                                aria-label="Search articles to link"
+                              />
+                              <div className="mw-ve-link-list">
+                                {matchedLinkGames.map((entry) => (
+                                  <button
+                                    key={entry.slug}
+                                    type="button"
+                                    className="mw-ve-menu-item"
+                                    onClick={() => handleInsertWikiLink(entry.title)}
+                                  >
+                                    <span>{entry.title}</span>
+                                    <span className="mw-ve-link-meta">{entry.releaseYear}</span>
+                                  </button>
+                                ))}
+                                {matchedLinkGames.length === 0 && !linkQuery.trim() && (
+                                  <div className="mw-ve-link-empty">No articles available.</div>
+                                )}
+                                {linkQuery.trim() && !hasExactLinkMatch && (
+                                  <button
+                                    type="button"
+                                    className="mw-ve-menu-item mw-ve-menu-divider"
+                                    onClick={() => handleInsertWikiLink(linkQuery.trim())}
+                                  >
+                                    Insert [[{linkQuery.trim()}]]
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="mw-ve-dropdown-wrap">
+                          <button
+                            type="button"
+                            className={
+                              openMenu === 'list' ? 'mw-ve-btn mw-ve-btn-active' : 'mw-ve-btn'
+                            }
+                            aria-expanded={openMenu === 'list'}
+                            aria-haspopup="menu"
+                            onClick={() =>
+                              setOpenMenu((prev) => (prev === 'list' ? '' : 'list'))
+                            }
+                          >
+                            {t('toolbarList')} &#9662;
+                          </button>
+                          {openMenu === 'list' && (
+                            <div className="mw-ve-menu" role="menu">
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="mw-ve-menu-item"
+                                onClick={() => applyList('bullet')}
+                              >
+                                Bullet list
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="mw-ve-menu-item"
+                                onClick={() => applyList('numbered')}
+                              >
+                                Numbered list
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="mw-ve-dropdown-wrap">
+                          <button
+                            type="button"
+                            className={
+                              openMenu === 'insert' ? 'mw-ve-btn mw-ve-btn-active' : 'mw-ve-btn'
+                            }
+                            aria-expanded={openMenu === 'insert'}
+                            aria-haspopup="menu"
+                            onClick={() =>
+                              setOpenMenu((prev) => (prev === 'insert' ? '' : 'insert'))
+                            }
+                          >
+                            {t('toolbarInsert')} &#9662;
+                          </button>
+                          {openMenu === 'insert' && (
+                            <div className="mw-ve-menu" role="menu">
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="mw-ve-menu-item"
+                                onClick={() =>
+                                  insertMarkdownSyntax('![', '](https://...)', 'Caption', true)
+                                }
+                              >
+                                Captioned image
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="mw-ve-menu-item"
+                                onClick={() =>
+                                  insertMarkdownSyntax('## ', '', 'Plot and ending', true)
+                                }
+                              >
+                                Spoiler heading
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     </div>
+
+                    <p className="mw-editor-hint">
+                      Maintain a neutral, factual encyclopedic tone documenting gameplay systems,
+                      development history, and reception with no walkthroughs or strategy guides.
+                    </p>
+
                     <textarea
                       ref={contentTextareaRef}
                       id="ed-content"
                       rows={14}
                       className="mw-editor-textarea"
                       value={form.content}
-                      onChange={updateField('content')}
+                      onChange={handleContentChange}
+                      onKeyDown={handleTextareaKeyDown}
                       placeholder={
                         '## Gameplay\n\nWrite article sections in Markdown. Link other articles using [[Title]].'
                       }
@@ -875,10 +1452,154 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
                       : 'Create article'}
                 </button>
                 <Link to={isEdit ? `/games/${slug}` : '/'} className="mw-button">
-                  Cancel
+                  {t('cancelLabel')}
                 </Link>
               </div>
             </form>
+
+            {coverModalOpen && (
+              <div
+                className="mw-modal-backdrop"
+                onClick={(event) => {
+                  if (event.target === event.currentTarget) {
+                    closeCoverModal();
+                  }
+                }}
+              >
+                <div
+                  className="mw-modal-dialog"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="mw-cover-modal-title"
+                >
+                  <div className="mw-modal-header">
+                    <h2 id="mw-cover-modal-title">{t('coverModalTitle')}</h2>
+                    <button
+                      type="button"
+                      className="mw-button"
+                      onClick={closeCoverModal}
+                      disabled={coverUploading}
+                      aria-label={t('closeLabel')}
+                    >
+                      {t('closeLabel')}
+                    </button>
+                  </div>
+
+                  <div className="mw-modal-body">
+                    <div
+                      className={
+                        coverDragActive
+                          ? 'mw-cover-dropzone mw-cover-dropzone-active'
+                          : 'mw-cover-dropzone'
+                      }
+                      onDragOver={(event) => {
+                        event.preventDefault();
+                        setCoverDragActive(true);
+                      }}
+                      onDragLeave={(event) => {
+                        event.preventDefault();
+                        setCoverDragActive(false);
+                      }}
+                      onDrop={handleCoverDrop}
+                    >
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+                        className="mw-file-input-hidden"
+                        onChange={handleCoverFileInputChange}
+                        disabled={coverUploading}
+                      />
+                      <p className="mw-cover-dropzone-hint">
+                        {coverUploading ? 'Uploading image...' : t('dropCoverHint')}
+                      </p>
+                      <button
+                        type="button"
+                        className="mw-button"
+                        disabled={coverUploading}
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        {coverUploading ? 'Uploading...' : t('browseImage')}
+                      </button>
+                    </div>
+
+                    {coverUploadError && (
+                      <div className="mw-message-box mw-error-box" role="alert">
+                        {coverUploadError}
+                      </div>
+                    )}
+
+                    <div className="mw-form-field">
+                      <label htmlFor="mw-modal-cover-url">{t('orPasteImageUrl')}</label>
+                      <input
+                        id="mw-modal-cover-url"
+                        type="text"
+                        value={draftCoverUrl}
+                        onChange={(event) => {
+                          setDraftCoverUrl(event.target.value);
+                          setCoverUploadError('');
+                        }}
+                        placeholder="https://... or /uploads/..."
+                        disabled={coverUploading}
+                      />
+                    </div>
+
+                    {hasValidDraftCover && (
+                      <div className="mw-cover-preview">
+                        {modalPreviewFailed ? (
+                          <p className="mw-cover-preview-error">
+                            Could not load cover image preview from that URL.
+                          </p>
+                        ) : (
+                          <figure className="mw-cover-preview-figure">
+                            <img
+                              src={resolvedModalCover}
+                              alt={draftCoverCaption.trim() || form.title.trim() || 'Cover preview'}
+                              onError={() => setModalPreviewFailed(true)}
+                            />
+                            {draftCoverCaption.trim() && (
+                              <figcaption>{draftCoverCaption.trim()}</figcaption>
+                            )}
+                          </figure>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="mw-form-field">
+                      <label htmlFor="mw-modal-cover-caption">Cover caption</label>
+                      <input
+                        id="mw-modal-cover-caption"
+                        type="text"
+                        maxLength={200}
+                        value={draftCoverCaption}
+                        onChange={(event) => setDraftCoverCaption(event.target.value)}
+                        placeholder="e.g. North American cover art"
+                        disabled={coverUploading}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="mw-modal-footer">
+                    <button
+                      type="button"
+                      className="mw-button mw-button-primary"
+                      onClick={handleApplyCoverModal}
+                      disabled={coverUploading}
+                    >
+                      {t('applyAndClose')}
+                    </button>
+                    <button
+                      type="button"
+                      className="mw-button"
+                      onClick={closeCoverModal}
+                      disabled={coverUploading}
+                    >
+                      {t('cancelLabel')}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </>
         )}
       </main>
