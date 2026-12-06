@@ -9,7 +9,19 @@ import Revision, { pickSnapshot } from './models/Revision.js';
 import Notification from './models/Notification.js';
 import NewsItem from './models/NewsItem.js';
 import Discussion from './models/Discussion.js';
+import Team from './models/Team.js';
 import { extractWikiLinks } from './utils/wikilinks.js';
+
+const INDIE_CLASSICS_SLUGS = new Set([
+  'super-mario-bros',
+  'super-metroid',
+  'portal-2',
+  'stardew-valley',
+  'hollow-knight',
+  'celeste',
+  'hades',
+  'balatro',
+]);
 
 const USER_DATA = [
   {
@@ -746,6 +758,27 @@ async function seed() {
     genresBySlug[genre.slug] = saved._id;
   }
 
+  await Team.deleteMany({});
+  const seededTeams = await Team.insertMany([
+    {
+      name: 'Team Soulslike & RPG',
+      slug: 'team-soulslike-rpg',
+      description:
+        'Editorial team curating RPG, action-adventure, FPS, survival horror, and strategy encyclopedia articles.',
+      lead: usersByName.archivist._id,
+      members: [usersByName.archivist._id, usersByName.player1._id],
+    },
+    {
+      name: 'Team Indie & Classics',
+      slug: 'team-indie-classics',
+      description:
+        'Editorial team curating indie, platformer, roguelike, metroidvania, puzzle, and sandbox encyclopedia articles.',
+      lead: usersByName.curator2._id,
+      members: [usersByName.curator2._id, usersByName.player1._id],
+    },
+  ]);
+  const teamsBySlug = Object.fromEntries(seededTeams.map((team) => [team.slug, team]));
+
   const seededSlugs = GAME_DATA.map((entry) => entry.slug);
   const existingSeededGames = await Game.find({ slug: { $in: seededSlugs } }).select('_id').lean();
   if (existingSeededGames.length > 0) {
@@ -756,6 +789,9 @@ async function seed() {
   for (const entry of GAME_DATA) {
     const { genreSlug, ...fields } = entry;
     const links = extractWikiLinks(fields.content);
+    const assignedTeam = INDIE_CLASSICS_SLUGS.has(fields.slug)
+      ? teamsBySlug['team-indie-classics']
+      : teamsBySlug['team-soulslike-rpg'];
 
     const game = await Game.findOneAndUpdate(
       { slug: fields.slug },
@@ -763,6 +799,8 @@ async function seed() {
         ...fields,
         genre: genresBySlug[genreSlug],
         author: usersByName.archivist._id,
+        editorialTeam: assignedTeam._id,
+        editPolicy: 'open',
         version: 1,
         archived: false,
         links,
@@ -823,7 +861,24 @@ Duo Boons combine powers from two Olympian gods during a single escape attempt, 
     ...pickSnapshot(hades),
     content: hadesPendingContent,
     editSummary: 'Added Duo Boon synergy note and Hades II early access mention',
-    status: 'pending',
+    status: 'pending_team',
+  });
+
+  const celeste = gamesBySlug.celeste;
+  const celestePendingContent = `${celeste.content}
+
+An optional Assist Mode allows players to adjust game speed, stamina limits, air-dash charges, and invincibility without locking story progression, broadening accessibility across both the main climb and Chapter 9: Farewell.`;
+
+  await Revision.create({
+    article: celeste._id,
+    revisionNumber: 2,
+    editor: usersByName.player1._id,
+    ...pickSnapshot(celeste),
+    content: celestePendingContent,
+    editSummary: 'Documented Assist Mode accessibility options and Chapter 9 coverage',
+    status: 'pending_admin',
+    teamReviewedBy: usersByName.curator2._id,
+    teamReviewedAt: new Date(),
   });
 
   const seededUserIds = Object.values(usersByName).map((u) => u._id);
@@ -935,7 +990,7 @@ Duo Boons combine powers from two Olympian gods during a single escape attempt, 
   ]);
 
   console.log(
-    `Seeded ${USER_DATA.length} users, ${GENRE_DATA.length} genres, ${GAME_DATA.length} games, ${GAME_DATA.length + 1} approved revisions, 1 pending revision, ${newsItems.length} news items, and ${discussions.length} discussions.`
+    `Seeded ${USER_DATA.length} users, ${seededTeams.length} teams, ${GENRE_DATA.length} genres, ${GAME_DATA.length} games, ${GAME_DATA.length + 1} approved revisions, 2 pending revisions (1 pending_team, 1 pending_admin), ${newsItems.length} news items, and ${discussions.length} discussions.`
   );
   await mongoose.disconnect();
 }
