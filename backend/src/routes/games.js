@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 import { body, param } from 'express-validator';
 import Game from '../models/Game.js';
 import Genre from '../models/Genre.js';
+import Team from '../models/Team.js';
+import Notification from '../models/Notification.js';
 import Revision, { pickSnapshot } from '../models/Revision.js';
 import { optionalAuth, requireAuth, requireRole, requireVerified } from '../middleware/auth.js';
 import { handleValidation } from '../middleware/validate.js';
@@ -53,6 +55,9 @@ const ARTICLE_VALIDATORS = [
       if (!value) {
         return true;
       }
+      if (/^\/uploads\/[a-zA-Z0-9._-]+$/.test(value)) {
+        return true;
+      }
       let parsed;
       try {
         parsed = new URL(value);
@@ -61,7 +66,7 @@ const ARTICLE_VALIDATORS = [
       }
       return parsed.protocol === 'http:' || parsed.protocol === 'https:';
     })
-    .withMessage('Cover image must be a valid http:// or https:// URL'),
+    .withMessage('Cover image must be a valid http:// or https:// URL or uploaded image path'),
   body('coverCaption')
     .optional()
     .isString()
@@ -152,6 +157,7 @@ router.get('/', optionalAuth, async (req, res, next) => {
     const games = await Game.find(filter)
       .populate('genre', 'name slug')
       .populate('author', 'username role')
+      .populate('editorialTeam', 'name slug')
       .sort(sortSpec);
 
     res.json(games);
@@ -165,13 +171,14 @@ router.get('/:slug', optionalAuth, async (req, res, next) => {
     const game = await Game.findOne({ slug: req.params.slug })
       .populate('genre', 'name slug')
       .populate('author', 'username role')
+      .populate('editorialTeam', 'name slug')
       .populate('currentRevision');
 
     if (isHiddenFromUser(game, req.user)) {
       return res.status(404).json({ status: 'error', message: 'Article not found' });
     }
 
-    const [backlinks, pendingCount] = await Promise.all([
+    const [backlinks, pendingCount, approvedRevisions] = await Promise.all([
       Game.find({
         archived: { $ne: true },
         links: game.slug,
@@ -180,13 +187,41 @@ router.get('/:slug', optionalAuth, async (req, res, next) => {
         .select('slug title -_id')
         .sort({ title: 1 })
         .lean(),
-      Revision.countDocuments({ article: game._id, status: 'pending' }),
+      Revision.countDocuments({
+        article: game._id,
+        status: { $in: ['pending_team', 'pending_admin', 'pending'] },
+      }),
+      Revision.find({ article: game._id, status: 'approved' })
+        .sort({ revisionNumber: 1, createdAt: 1 })
+        .select('editor')
+        .populate('editor', 'username role')
+        .lean(),
     ]);
+
+    const contributorMap = new Map();
+    if (game.author && game.author.username) {
+      contributorMap.set(game.author._id.toString(), {
+        username: game.author.username,
+        role: game.author.role,
+      });
+    }
+    for (const rev of approvedRevisions) {
+      if (rev.editor && rev.editor.username) {
+        const editorId = rev.editor._id.toString();
+        if (!contributorMap.has(editorId)) {
+          contributorMap.set(editorId, {
+            username: rev.editor.username,
+            role: rev.editor.role,
+          });
+        }
+      }
+    }
 
     res.json({
       ...game.toObject(),
       backlinks,
       pendingCount,
+      contributors: Array.from(contributorMap.values()),
     });
   } catch (error) {
     next(error);
@@ -273,6 +308,32 @@ router.put(
         return res.status(404).json({ status: 'error', message: 'Article not found' });
       }
 
+      const assignedTeam = game.editorialTeam
+        ? await Team.findById(game.editorialTeam).lean()
+        : null;
+
+      if (game.editPolicy === 'admin_locked' && req.user.role !== 'admin') {
+        return res.status(403).json({
+          status: 'error',
+          message: 'This article is locked and can only be edited by an administrator',
+        });
+      }
+
+      if (game.editPolicy === 'team_only' && req.user.role !== 'admin') {
+        const userId = req.user._id.toString();
+        const isTeamMember = Boolean(
+          assignedTeam &&
+            (assignedTeam.lead.toString() === userId ||
+              (assignedTeam.members || []).some((member) => member.toString() === userId))
+        );
+        if (!isTeamMember) {
+          return res.status(403).json({
+            status: 'error',
+            message: 'Only members of the assigned editorial team can edit this article',
+          });
+        }
+      }
+
       if (req.body.baseVersion !== game.version) {
         const serverGame = await populateGame(game._id);
         return res.status(409).json({
@@ -331,18 +392,59 @@ router.put(
         return res.status(200).json({ applied: true, game: populated, revision });
       }
 
+      if (assignedTeam) {
+        const revision = await Revision.create({
+          article: game._id,
+          revisionNumber,
+          editor: req.user._id,
+          ...snapshot,
+          editSummary: req.body.editSummary,
+          status: 'pending_team',
+        });
+
+        const actorId = req.user._id.toString();
+        const recipientIds = Array.from(
+          new Set([
+            assignedTeam.lead.toString(),
+            ...(assignedTeam.members || []).map((member) => member.toString()),
+          ])
+        ).filter((id) => id !== actorId);
+
+        if (recipientIds.length > 0) {
+          await Notification.insertMany(
+            recipientIds.map((recipient) => ({
+              recipient,
+              type: 'team_review_requested',
+              articleSlug: game.slug,
+              articleTitle: game.title,
+              revisionNumber: revision.revisionNumber,
+              message: `${req.user.username} submitted revision #${revision.revisionNumber} on ${game.title} for team peer review.`.slice(
+                0,
+                400
+              ),
+            }))
+          );
+        }
+
+        return res.status(202).json({
+          applied: false,
+          message: 'Edit submitted for team peer review',
+          revision,
+        });
+      }
+
       const revision = await Revision.create({
         article: game._id,
         revisionNumber,
         editor: req.user._id,
         ...snapshot,
         editSummary: req.body.editSummary,
-        status: 'pending',
+        status: 'pending_admin',
       });
 
       res.status(202).json({
         applied: false,
-        message: 'Edit submitted for admin review',
+        message: 'Edit submitted for admin verification',
         revision,
       });
     } catch (error) {
@@ -361,6 +463,7 @@ router.get('/:slug/revisions', optionalAuth, async (req, res, next) => {
     const revisions = await Revision.find({ article: game._id })
       .sort({ revisionNumber: -1, createdAt: -1 })
       .populate('editor', 'username role')
+      .populate('teamReviewedBy', 'username')
       .populate('reviewedBy', 'username')
       .populate('genre', 'name slug');
 
@@ -417,6 +520,69 @@ router.post(
 
       const populated = await applySnapshotToGame(game, snapshot, revision._id);
       res.status(200).json({ game: populated, revision });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.patch(
+  '/:slug/governance',
+  requireAuth,
+  requireRole('admin'),
+  [
+    body('editorialTeam')
+      .optional({ nullable: true })
+      .custom(
+        (value) =>
+          value === null || value === '' || mongoose.Types.ObjectId.isValid(String(value))
+      )
+      .withMessage('Valid editorial team ID or null is required'),
+    body('editPolicy')
+      .optional()
+      .isIn(['open', 'team_only', 'admin_locked'])
+      .withMessage('Edit policy must be open, team_only, or admin_locked'),
+  ],
+  handleValidation,
+  async (req, res, next) => {
+    try {
+      const game = await Game.findOne({ slug: req.params.slug });
+      if (!game) {
+        return res.status(404).json({ status: 'error', message: 'Article not found' });
+      }
+
+      let nextEditorialTeam = game.editorialTeam;
+      if (req.body.editorialTeam !== undefined) {
+        if (req.body.editorialTeam === null || req.body.editorialTeam === '') {
+          nextEditorialTeam = null;
+        } else {
+          const teamExists = await Team.exists({ _id: req.body.editorialTeam });
+          if (!teamExists) {
+            return res.status(400).json({
+              status: 'error',
+              message: 'Editorial team does not exist',
+            });
+          }
+          nextEditorialTeam = req.body.editorialTeam;
+        }
+      }
+
+      const nextEditPolicy =
+        req.body.editPolicy !== undefined ? req.body.editPolicy : game.editPolicy;
+
+      if (nextEditPolicy === 'team_only' && !nextEditorialTeam) {
+        return res.status(400).json({
+          status: 'error',
+          message: 'Cannot set team_only edit policy without an assigned editorial team',
+        });
+      }
+
+      game.editorialTeam = nextEditorialTeam;
+      game.editPolicy = nextEditPolicy;
+      await game.save();
+
+      const populated = await populateGame(game._id);
+      res.status(200).json({ status: 'ok', game: populated });
     } catch (error) {
       next(error);
     }

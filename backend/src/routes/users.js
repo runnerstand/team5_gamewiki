@@ -4,6 +4,8 @@ import User from '../models/User.js';
 import Game from '../models/Game.js';
 import Revision from '../models/Revision.js';
 import Notification from '../models/Notification.js';
+import Team from '../models/Team.js';
+import Discussion from '../models/Discussion.js';
 import { requireAuth, requireRole, sanitizeUser } from '../middleware/auth.js';
 import { handleValidation } from '../middleware/validate.js';
 
@@ -37,11 +39,18 @@ router.get('/', requireAuth, requireRole('admin'), async (req, res, next) => {
       counts.filter((entry) => entry._id).map((entry) => [entry._id.toString(), entry.count])
     );
 
+    const now = Date.now();
+
     res.json(
-      users.map((u) => ({
-        ...sanitizeUser(u),
-        revisionCount: countMap.get(u._id.toString()) || 0,
-      }))
+      users.map((u) => {
+        const isLocked = Boolean(u.lockUntil && u.lockUntil.getTime() > now);
+        return {
+          ...sanitizeUser(u),
+          revisionCount: countMap.get(u._id.toString()) || 0,
+          isLocked,
+          lockUntil: isLocked ? u.lockUntil : null,
+        };
+      })
     );
   } catch (error) {
     next(error);
@@ -175,6 +184,77 @@ router.patch(
   }
 );
 
+router.patch(
+  '/:id/verify',
+  requireAuth,
+  requireRole('admin'),
+  [param('id').isMongoId().withMessage('Valid user ID is required')],
+  handleValidation,
+  async (req, res, next) => {
+    try {
+      const updated = await User.findByIdAndUpdate(
+        req.params.id,
+        {
+          $set: {
+            isVerified: true,
+            verificationCodeHash: '',
+            verificationExpiresAt: null,
+          },
+        },
+        { new: true, runValidators: true }
+      );
+      if (!updated) {
+        return res.status(404).json({ status: 'error', message: 'User not found' });
+      }
+
+      await Notification.create({
+        recipient: updated._id,
+        type: 'account_status',
+        message: 'Your email address has been verified by an administrator.',
+      });
+
+      res.status(200).json({ user: sanitizeUser(updated) });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.patch(
+  '/:id/unlock',
+  requireAuth,
+  requireRole('admin'),
+  [param('id').isMongoId().withMessage('Valid user ID is required')],
+  handleValidation,
+  async (req, res, next) => {
+    try {
+      const updated = await User.findByIdAndUpdate(
+        req.params.id,
+        {
+          $set: {
+            failedLoginAttempts: 0,
+            lockUntil: null,
+          },
+        },
+        { new: true, runValidators: true }
+      );
+      if (!updated) {
+        return res.status(404).json({ status: 'error', message: 'User not found' });
+      }
+
+      res.status(200).json({
+        user: {
+          ...sanitizeUser(updated),
+          isLocked: false,
+          lockUntil: null,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 router.get('/:username', async (req, res, next) => {
   try {
     const user = await User.findOne({
@@ -187,8 +267,19 @@ router.get('/:username', async (req, res, next) => {
       return res.status(404).json({ status: 'error', message: 'User not found' });
     }
 
-    const [articleCount, statusCounts, recentEdits] = await Promise.all([
-      Game.countDocuments({ author: user._id, archived: { $ne: true } }),
+    const [
+      authoredGames,
+      statusCounts,
+      recentEdits,
+      userTeams,
+      authoredThreadsCount,
+      replyCounts,
+      approvedByArticle,
+    ] = await Promise.all([
+      Game.find({ author: user._id, archived: { $ne: true } })
+        .select('slug title genre releaseYear developer createdAt')
+        .populate('genre', 'name')
+        .lean(),
       Revision.aggregate([
         { $match: { editor: user._id } },
         { $group: { _id: '$status', count: { $sum: 1 } } },
@@ -199,9 +290,88 @@ router.get('/:username', async (req, res, next) => {
         .select('revisionNumber editSummary status rejectReason createdAt article')
         .populate('article', 'slug title archived')
         .lean(),
+      Team.find({ $or: [{ lead: user._id }, { members: user._id }] })
+        .select('name slug lead')
+        .sort({ name: 1 })
+        .lean(),
+      Discussion.countDocuments({ author: user._id }),
+      Discussion.aggregate([
+        { $match: { 'replies.author': user._id } },
+        { $unwind: '$replies' },
+        { $match: { 'replies.author': user._id } },
+        { $count: 'count' },
+      ]),
+      Revision.aggregate([
+        { $match: { editor: user._id, status: 'approved' } },
+        {
+          $group: {
+            _id: '$article',
+            approvedEditCount: { $sum: 1 },
+            lastContributedAt: { $max: '$createdAt' },
+          },
+        },
+      ]),
     ]);
 
     const statusMap = new Map(statusCounts.map((entry) => [entry._id, entry.count]));
+    const pendingRevisions =
+      (statusMap.get('pending_team') || 0) +
+      (statusMap.get('pending_admin') || 0) +
+      (statusMap.get('pending') || 0);
+
+    const teams = userTeams.map((team) => ({
+      _id: team._id,
+      name: team.name,
+      slug: team.slug,
+      isLead: team.lead.toString() === user._id.toString(),
+    }));
+
+    const discussionCount = authoredThreadsCount + (replyCounts[0]?.count || 0);
+
+    const authoredIdSet = new Set(authoredGames.map((game) => game._id.toString()));
+    const approvedMap = new Map(
+      approvedByArticle
+        .filter((entry) => entry._id)
+        .map((entry) => [entry._id.toString(), entry])
+    );
+
+    const extraArticleIds = approvedByArticle
+      .map((entry) => entry._id)
+      .filter((id) => id && !authoredIdSet.has(id.toString()));
+
+    const extraGames =
+      extraArticleIds.length > 0
+        ? await Game.find({ _id: { $in: extraArticleIds }, archived: { $ne: true } })
+            .select('slug title genre releaseYear developer createdAt')
+            .populate('genre', 'name')
+            .lean()
+        : [];
+
+    const allContributedGames = [...authoredGames, ...extraGames];
+    const contributedArticles = allContributedGames
+      .map((game) => {
+        const gameId = game._id.toString();
+        const isCreator = authoredIdSet.has(gameId);
+        const revEntry = approvedMap.get(gameId);
+        const approvedEditCount = revEntry ? revEntry.approvedEditCount : 0;
+        let lastContributedAt = game.createdAt;
+        if (revEntry?.lastContributedAt) {
+          if (!isCreator || new Date(revEntry.lastContributedAt) > new Date(game.createdAt)) {
+            lastContributedAt = revEntry.lastContributedAt;
+          }
+        }
+        return {
+          slug: game.slug,
+          title: game.title,
+          genreName: game.genre?.name || '',
+          releaseYear: game.releaseYear,
+          developer: game.developer,
+          isCreator,
+          approvedEditCount,
+          lastContributedAt,
+        };
+      })
+      .sort((a, b) => new Date(b.lastContributedAt) - new Date(a.lastContributedAt));
 
     res.json({
       profile: {
@@ -213,11 +383,16 @@ router.get('/:username', async (req, res, next) => {
         createdAt: user.createdAt,
       },
       stats: {
-        articleCount,
+        articleCount: authoredGames.length,
         approvedRevisions: statusMap.get('approved') || 0,
-        pendingRevisions: statusMap.get('pending') || 0,
+        pendingRevisions,
         rejectedRevisions: statusMap.get('rejected') || 0,
+        contributedArticleCount: contributedArticles.length,
+        discussionCount,
       },
+      teams,
+      discussionCount,
+      contributedArticles,
       recentEdits: recentEdits.filter((edit) => edit.article && !edit.article.archived),
     });
   } catch (error) {

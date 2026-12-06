@@ -10,7 +10,14 @@ const notificationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['revision_approved', 'revision_rejected', 'account_status'],
+      enum: [
+        'revision_approved',
+        'revision_rejected',
+        'account_status',
+        'team_review_requested',
+        'team_forwarded',
+        'team_membership',
+      ],
       required: true,
     },
     articleSlug: {

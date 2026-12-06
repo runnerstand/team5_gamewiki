@@ -39,6 +39,16 @@ const gameSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    editorialTeam: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Team',
+      default: null,
+    },
+    editPolicy: {
+      type: String,
+      enum: ['open', 'team_only', 'admin_locked'],
+      default: 'open',
+    },
   },
   { timestamps: true }
 );
