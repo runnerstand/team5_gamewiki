@@ -9,12 +9,12 @@ GameVault enforces role-based access control across three roles.
 | Role | Description | Permitted actions |
 | :--- | :--- | :--- |
 | **Guest** | Unauthenticated visitor | Browse and filter the encyclopedia index, switch to the Evolution timeline, customize Appearance (theme, text size, reading width) and UI language (`EN`/`VI`), read articles with Spoiler Warning tags, inspect infoboxes, view revision history and line diffs, view public contributor profiles (`/users/:username`), and create an account or log in. |
-| **User** | Registered community member (`role: "user"`) | Perform all Guest actions, verify email via 6-digit OTP (`/verify-email`), read notifications (`/notifications`), edit own profile bio and avatar (`PUT /api/users/me`), create new game articles (`/games/new`), submit edits to the pending moderation queue (`202`) once verified, and revert articles where they are the `author` to any older `approved` revision. |
-| **Admin** | Platform moderator (`role: "admin"`) | Perform all User actions, publish edits directly (`200`), approve or reject pending revisions (`/admin/review`), revert any article to an older `approved` revision, soft-archive, restore, and permanently delete archived articles, manage user roles and status (`/admin/users`), and manage genres (`/admin/genres`). |
+| **User** | Registered community member (`role: "user"`) | Perform all Guest actions, verify email via 6-digit OTP (`/verify-email`), read notifications (`/notifications`), edit own profile bio and avatar (`PUT /api/users/me`), join or leave editorial teams (`/teams`), upload JPEG/PNG cover images (`POST /api/uploads/cover`), create new game articles (`/games/new`), submit edits to team peer review (`pending_team`) or admin verification (`pending_admin`, HTTP `202`) once verified, peer-review teammates' `pending_team` edits (`team-approve` / `team-reject`, self-review blocked with `403`), and revert articles where they are the `author` to any older `approved` revision. |
+| **Admin** | Platform moderator (`role: "admin"`) | Perform all User actions, publish edits directly (`200`), approve or reject `pending_admin` / `pending` revisions (`/admin/review`), revert any article to an older `approved` revision, manage article governance (`editorialTeam`, `editPolicy`), soft-archive, restore, and permanently delete archived articles, verify/unlock/promote/suspend user accounts and create editorial teams (`/admin/users`), and manage genres (`/admin/genres`). |
 
 ## 2. MongoDB collections and schemas
 
-The database uses seven Mongoose collections connected through `ObjectId` references.
+The database uses eight Mongoose collections connected through `ObjectId` references.
 
 ### 2.1 `users` collection (`User` model)
 
@@ -65,7 +65,7 @@ Stores the currently published encyclopedia article, infobox metadata, version c
 | `slug` | `String` | Required, unique, lowercase, trimmed | URL-safe key used by `/games/:slug`. |
 | `summary` | `String` | Required, trimmed, max 500 chars | Lead synopsis paragraph. |
 | `content` | `String` | Required | Full article body written in Markdown with `[[Target]]` links. |
-| `coverImage` | `String` | Optional, default `""`, valid `http://` or `https://` URL when set | Optional cover art URL displayed in the infobox and timeline thumbnails. |
+| `coverImage` | `String` | Optional, default `""`, valid `http://`, `https://`, or `/uploads/<file>` path | Optional cover art URL or uploaded asset path displayed in the infobox and timeline thumbnails. |
 | `coverCaption` | `String` | Optional, default `""`, trimmed, max 200 chars | Caption displayed beneath the infobox cover image. |
 | `developer` | `String` | Required, trimmed | Lead development studio. |
 | `publisher` | `String` | Optional, default `""`, trimmed | Publishing company. |
@@ -82,6 +82,8 @@ Stores the currently published encyclopedia article, infobox metadata, version c
 | `currentRevision` | `ObjectId` | Optional, `ref: "Revision"`, default `null` | Points to the active published revision snapshot. |
 | `version` | `Number` | Default `1` | Monotonic optimistic concurrency version incremented on live updates. |
 | `archived` | `Boolean` | Default `false` | Soft-archive flag hiding articles from public listings. |
+| `editorialTeam` | `ObjectId` | Optional, `ref: "Team"`, default `null` | Assigned WikiProject editorial team responsible for stage-1 peer review. |
+| `editPolicy` | `String` | Enum `["open", "team_only", "admin_locked"]`, default `"open"` | Controls who may submit edits to the article. |
 | `links` | `[String]` | Default `[]` | Deduplicated target slugs extracted from `[[...]]` syntax in `content`. |
 | `createdAt` | `Date` | Auto-generated | Article creation timestamp. |
 | `updatedAt` | `Date` | Auto-generated | Last revision timestamp. |
@@ -98,8 +100,10 @@ Stores full historical snapshots of every article creation, direct admin edit, p
 | `editor` | `ObjectId` | Required, `ref: "User"` | User who authored the snapshot. |
 | `title`, `subtitle`, `summary`, `content`, `coverImage`, `coverCaption`, `developer`, `publisher`, `director`, `composer`, `engine`, `modes`, `releaseYear`, `platforms`, `hasSpoilers`, `genre` | Snapshot | Matches `Game` snapshot constraints | Complete point-in-time copy of the article and infobox metadata. |
 | `editSummary` | `String` | Required, trimmed, max 200 chars | Brief description of what changed and why. |
-| `status` | `String` | Enum `["pending", "approved", "rejected"]`, default `"pending"`, indexed | Moderation state. |
-| `reviewedBy` | `ObjectId` | Optional, `ref: "User"`, default `null` | Admin who approved or rejected the revision. |
+| `status` | `String` | Enum `["pending_team", "pending_admin", "pending", "approved", "rejected"]`, default `"pending_admin"`, indexed | Two-stage moderation state. |
+| `teamReviewedBy` | `ObjectId` | Optional, `ref: "User"`, default `null` | Teammate or admin who verified stage-1 team peer review. |
+| `teamReviewedAt` | `Date` | Optional, default `null` | Timestamp when stage-1 team peer review completed. |
+| `reviewedBy` | `ObjectId` | Optional, `ref: "User"`, default `null` | Admin or team reviewer who approved or rejected the revision. |
 | `rejectReason` | `String` | Optional, default `""`, trimmed, max 300 chars | Explanation recorded when an edit is rejected. |
 | `createdAt` | `Date` | Auto-generated | Submission timestamp. |
 | `updatedAt` | `Date` | Auto-generated | Review decision timestamp. |
@@ -112,7 +116,7 @@ Stores moderation outcome and account standing alerts for contributors.
 | :--- | :--- | :--- | :--- |
 | `_id` | `ObjectId` | Auto-generated | Primary key. |
 | `recipient` | `ObjectId` | Required, `ref: "User"`, indexed | Target contributor account. |
-| `type` | `String` | Enum `["revision_approved", "revision_rejected", "account_status"]`, required | Event category. |
+| `type` | `String` | Enum `["revision_approved", "revision_rejected", "account_status", "team_review_requested", "team_forwarded", "team_membership"]`, required | Event category. |
 | `articleSlug` | `String` | Optional, default `""` | Linked article slug when applicable. |
 | `articleTitle` | `String` | Optional, default `""` | Display title of the linked article. |
 | `revisionNumber` | `Number` | Optional, default `null` | Affected revision number. |
@@ -153,6 +157,21 @@ Stores Community Portal topics (`article: null`) and per-article **Talk** page t
 | `createdAt` | `Date` | Auto-generated | Creation timestamp. |
 | `updatedAt` | `Date` | Auto-generated | Update timestamp. |
 
+### 2.8 `teams` collection (`Team` model)
+
+Stores WikiProject editorial teams that curate assigned articles and run stage-1 peer review before admin verification.
+
+| Field | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `_id` | `ObjectId` | Auto-generated | Primary key referenced by `games.editorialTeam`. |
+| `name` | `String` | Required, unique, trimmed | Display name such as `"Team Soulslike & RPG"`. |
+| `slug` | `String` | Required, unique, lowercase, trimmed | URL-safe key used by `/teams/:slug`. |
+| `description` | `String` | Optional, default `""`, trimmed, max 300 chars | Scope of genres and articles curated by the team. |
+| `lead` | `ObjectId` | Required, `ref: "User"` | Team lead who can manage members alongside admins. |
+| `members` | `[ObjectId]` | `ref: "User"`, default `[]` | Team members (always includes `lead`). |
+| `createdAt` | `Date` | Auto-generated | Creation timestamp. |
+| `updatedAt` | `Date` | Auto-generated | Last update timestamp. |
+
 ## 3. Core feature specifications
 
 ### 3.1 Authentication, email verification, and account protection (`/login`, `/register`, `/verify-email`)
@@ -164,37 +183,39 @@ Stores Community Portal topics (`article: null`) and per-article **Talk** page t
 ### 3.2 MediaWiki catalog, accessibility, i18n, and article reader (`/`, `/games/:slug`)
 - The main portal (`/`) supports search by `title` or `developer`, genre filtering via `?genre=` synced with the left sidebar, credit and decade filtering via `?developer=`, `?director=`, `?composer=`, `?engine=`, `?platform=`, and `?decade=`, and sorting (`year_desc`, `year_asc`, `title_asc`). When a credit or decade filter is active, a MediaWiki banner names the active filter and provides a **Clear filter** action.
 - The **Evolution timeline** view (`/?view=timeline`) displays matching games in a vertical timeline sorted by `releaseYear` ascending and grouped by decade (such as `1980s` through `2020s`), showing cover thumbnails when `coverImage` is present. The sort selector locks to `year_asc` in this view. Switching between **Index** and **Evolution timeline** keeps active `?genre=` and credit filters, and filtering by a genre shows a **History & evolution of `<genre>`** callout with that genre's `description` from `GET /api/genres`.
-- `PreferencesContext` persists `theme` (`light` or `dark`), `fontSize` (`small` 14px, `standard` 15px, `large` 17px), `readingWidth` (`standard` 1180px or `wide` 1440px), and UI `language` (`en` or `vi`) in `localStorage`, applying `data-theme`, `data-font-size`, `data-width`, and `lang` on `<html>`. `Navbar` exposes these controls in a compact **Appearance** dropdown alongside a **Skip to content** link (`#main-content`), `:focus-visible` outlines, and a route-aware contextual quick-search bar. Every route updates `document.title` dynamically.
-- The classic Wikipedia left sidebar (`WikiSidebar`) organizes links into **Contents** (sticky article outline tracking `##` and `###` headings via `IntersectionObserver`), **Navigation** (`Main Page`, `Evolution Timeline`, `Featured Article`, and genre filters), **Community** (authenticated creation, notifications, and admin tools), **Tools** (`What links here`, `View history`, and `Print article`), and **Languages** (`English` and `Tiếng Việt` UI chrome switching via `i18n.js` while leaving MongoDB article prose untouched).
+- `PreferencesContext` persists `theme` (`light` or `dark`), `fontSize` (`small` 14px, `standard` 15px, `large` 17px), `readingWidth` (`standard` 1180px or `wide` 1440px), `sidebarOpen`, and UI `language` (`en` or `vi`) in `localStorage`, applying `data-theme`, `data-font-size`, `data-width`, `data-sidebar`, and `lang` on `<html>`. `Navbar` places a collapsible `≡` sidebar toggle left of the **GameVault** wordmark alongside a **Skip to content** link (`#main-content`), `:focus-visible` outlines, a route-aware contextual quick-search bar, and a compact **Appearance** dropdown. Every route updates `document.title` dynamically.
+- The classic Wikipedia left sidebar (`WikiSidebar`) collapses into a desktop rail toggle or mobile slide-over drawer and organizes links into **Contents** (sticky article outline tracking `##` and `###` headings via `IntersectionObserver`), **Navigation** (`Main Page`, `Evolution Timeline`, `Featured Article`, and genre filters), **Community** (`Community Portal`, `Editorial teams`, authenticated creation, notifications, and admin tools), **Tools** (`What links here`, `View history`, and `Print article`), and **Languages** (`English` and `Tiếng Việt` UI chrome switching via `i18n.js` while leaving MongoDB article prose untouched).
 - Articles with `hasSpoilers: true` or a `##` heading matching `SPOILER_HEADING_PATTERN` (`/\b(?:(?:sub)?plots?|(?:back)?stor(?:y|ies|ylines?)|lore|endings?|narratives?|spoilers?)\b/i`) display a **Spoiler Warning** tag before the `<h1>` title and a compact `[Spoiler Warning]` badge on matching `<h2>` headings. All text renders clearly with zero blur.
-- Article pages (`/games/:slug`) render Markdown `##` and `###` sections next to the right-floated infobox, **Pages that link here**, and a bottom Wikipedia **Categories** strip (`Genre | Decade video games | Developer games | Engine`) linking directly to filtered timeline views. Admins also see **Archive** and **Restore** controls.
+- Article pages (`/games/:slug`) render Markdown `##` and `###` sections next to the right-floated infobox (showing `Editorial team` and `Edit policy` when assigned), a **Contributors** strip linking every unique creator and approved revision editor to `/users/:username`, **Pages that link here**, and a bottom Wikipedia **Categories** strip (`Genre | Decade video games | Developer games | Engine`) linking directly to filtered timeline views. Admins also see **Archive** and **Restore** controls.
 - The infobox renders `<figure>` cover art with an optional `coverCaption` when `coverImage` loads, and falls back to the archival text plate if `coverImage` is empty or fails to load. `Developer`, `Director`, `Composer`, `Engine`, and each `Platform` entry link to `/?<credit>=<value>&view=timeline`.
 - Inline Markdown images (`![Caption](https://...)`) render in bordered MediaWiki `<figure>` frames with lazy loading and `<figcaption>` text in both light and dark themes.
 - Articles must maintain a neutral, factual encyclopedic tone with no gameplay walkthroughs or strategy guides. The default seed archive (`backend/src/seed.js`) populates 9 genres and 18 landmark titles spanning the 1980s through the 2020s with verified cover images, captioned figures, and `###` subsections on flagship entries (`elden-ring`, `hollow-knight`, `stardew-valley`, `portal-2`).
 - Existing `[[Target Title]]` and `[[Target Title|Label]]` links render in blue. Missing targets render as red links (`#ba0000`) that route logged-in contributors to `/games/new?title=<TargetTitle>`.
 
-### 3.3 Create, edit, and `409` edit conflict resolution (`/games/new`, `/games/:slug/edit`)
-- The editor collects infobox credits (`Developer`, `Publisher`, `Director`, `Composer`, `Engine`, `Modes`), multi-select `Platforms` checkboxes plus an optional `Other platforms` field, a `Contains major plot or ending spoilers` (`hasSpoilers`) checkbox, optional `Cover image URL` (validated as `http://` or `https://` with a live thumbnail preview), and optional `Cover caption` (up to 200 characters). A collapsible **Formatting help** bar inserts Markdown headings, bold text, wikilinks, and captioned image syntax at the cursor position while reminding authors to avoid walkthroughs or strategy guides.
+### 3.3 Create, edit, cover upload modal, VisualEditor toolbar, and `409` edit conflict resolution (`/games/new`, `/games/:slug/edit`)
+- The editor collects infobox credits (`Developer`, `Publisher`, `Director`, `Composer`, `Engine`), compact single-box chip selectors (`TagSelectBox`) for `Platforms` (12 standard options + inline custom add) and `Modes` (`Single-player`, `Multiplayer`, `Cooperative multiplayer`, `MMO` + inline custom add), a matching compact `Genre` dropdown, a `Contains major plot or ending spoilers` (`hasSpoilers`) checkbox, and a thumbnail card + **Choose / Edit Cover Image** modal supporting drag-and-drop or browse `.jpg`/`.png` upload (`POST /api/uploads/cover`, up to 2 MB with magic-byte verification) OR pasting an `http(s)://` / `/uploads/...` URL, with live preview and optional `Cover caption` (up to 200 characters).
+- Above the Markdown textarea, a Wikipedia VisualEditor-style toolbar provides **Undo / Redo** (local history stack), **Heading** dropdown (`Paragraph`, `## Section`, `### Subsection`), **`A` Text style** dropdown (`Bold` `Ctrl+B`, `Italic` `Ctrl+I`, `Strikethrough`, `Code`, `Clear formatting`), searchable **`[[Link]]`** picker of existing GameVault articles, **List** dropdown (`Bullet`, `Numbered`), and **Insert** dropdown (`Captioned image`, `Spoiler heading`), alongside keyboard shortcuts (`Ctrl+B` / `Ctrl+I`) and a neutral-tone reminder.
 - Creating an article (`POST /api/games`) extracts `links`, creates approved Revision `#1`, and links `currentRevision`.
-- Editing an article (`PUT /api/games/:slug`) sends `baseVersion` and `editSummary`. If `baseVersion` differs from `game.version`, the API returns `409 Conflict` with `{ serverVersion, serverGame }`.
+- Editing an article (`PUT /api/games/:slug`) enforces `editPolicy` (`admin_locked` requires `admin`; `team_only` requires `admin` or `editorialTeam` membership), then checks `baseVersion` (`409 Conflict` with `{ serverVersion, serverGame }` on mismatch).
 - On a `409 Conflict`, the editor displays side-by-side **Latest saved version on server** and **Your unsaved text** panes with **Reload latest version and re-apply**.
-- Edits by `admin` publish immediately (`200`). Edits by `user` create a `pending` revision (`202`) without modifying the live article.
+- Edits by `admin` publish immediately (`200`). Edits by `user` enter `pending_team` (`202`, notifying other team members with `team_review_requested`) when `game.editorialTeam` is set, or `pending_admin` (`202`) when no team is assigned.
 
 ### 3.4 Revision history, color diff, and revert (`/games/:slug/history`)
 - The history page displays all revisions newest first with **From** and **To** comparison radio buttons, timestamps, editor identity, status badge, edit summary, and rejection reason.
 - Selecting two revisions renders `DiffViewer` using `diffLines` from `diff` to show changed infobox metadata rows (including `composer`, `coverImage`, `coverCaption`, and `hasSpoilers`) and line-by-line `+` and `-` diffs.
 - Article authors and admins can click **Revert** on any older `approved` revision (`POST /api/games/:slug/revert/:revisionId`), creating a new approved revision and incrementing `game.version`.
 
-### 3.5 Admin moderation queue, user, archive, news, and genre administration (`/admin/review`, `/admin/users`, `/admin/genres`)
-- `/admin/review` lists `pending` revisions (`GET /api/revisions/pending`) and renders an expandable `DiffViewer` comparing the live article against the proposed snapshot. Moderators choose **Approve and publish** (`POST /api/revisions/:id/approve`) or **Reject with reason** (`POST /api/revisions/:id/reject`), creating a `Notification` for the revision editor.
-- `/admin/users` provides three tabs: **Users** (list sanitized accounts with revision counts, promote/demote role, and suspend/activate status while blocking self-demotion and self-suspension), **Archived articles** (list archived entries with **Restore** and **Permanently delete**), and **News** (publish or delete items shown in the Main Page **In the news** box).
+### 3.5 Editorial teams, two-stage moderation, and admin controls (`/teams`, `/admin/review`, `/admin/users`, `/admin/genres`)
+- `/teams` and `/teams/:slug` (`TeamsPage`) let readers browse WikiProject teams, verified users join or leave teams (team leads require admin reassignment before leaving), and team members/leads review `pending_team` edits using `<DiffViewer />` with **Team Agree & Forward to Admin** (`POST /api/revisions/:id/team-approve`) or **Return with Reason** (`POST /api/revisions/:id/team-reject`). Self-review is blocked (`403`) with an inline notice.
+- `/admin/review` lists `pending_admin` and `pending` revisions (`GET /api/revisions/pending`), highlights stage-1 peer endorsements with a **Team verified by `<username>`** badge, and renders an expandable `DiffViewer` comparing the live article against the proposed snapshot. Moderators choose **Approve and publish** (`POST /api/revisions/:id/approve`) or **Reject with reason** (`POST /api/revisions/:id/reject`), creating a `Notification` for the revision editor.
+- `/admin/users` provides five tabs: **Users** (list sanitized accounts with lock badge, revision counts, **Verify** via `PATCH /api/users/:id/verify`, **Unlock** via `PATCH /api/users/:id/unlock`, promote/demote role, and suspend/activate status), **Articles** (all active and archived entries with search, inline Editorial Team & Edit Policy governance via `PATCH /api/games/:slug/governance`, and Edit/Archive/Restore), **Teams** (create WikiProject teams and assign leads), **Archived articles** (restore or permanently delete archived entries), and **News** (publish or delete items shown in the Main Page **In the news** box).
 - `/admin/genres` provides inline genre creation, renaming, description updates, and deletion. Deleting a genre returns `409` if any game still references it.
 
 ### 3.6 Notifications, contributor profiles, Talk pages, and AI Navigator (`/notifications`, `/users/:username`, `/community`, `/games/:slug/talk`)
-- `/notifications` displays the latest 30 moderation and account alerts (`GET /api/notifications`) with links to affected articles and revision histories plus **Mark read** and **Mark all read** controls.
-- `/users/:username` displays public contributor details (`username`, `role`, `bio`, `avatarUrl`, `isVerified`, join date), authored article and revision counts, recent edits, and an inline bio/avatar edit form (`PUT /api/users/me`) for the signed-in profile owner.
-- `/community` (**Community Portal**) and `/games/:slug/talk` (**Talk** tab next to **Article**) share `CommunityPage` so readers browse discussions and verified users start topics, post replies, pin threads (admins), or delete their own threads.
-- **Database-Only AI Navigation Assistant** (`AiNavigatorDrawer`, opened via **Ask GameVault** in `Navbar` and `WikiSidebar`) sends questions to `POST /api/ai/ask`. The backend retrieves only non-archived `Game` and `Genre` records from MongoDB, optionally grounds Gemini (`GEMINI_API_KEY`, `GEMINI_MODEL`) strictly on those records with zero web browsing (`mode: "ai-grounded"`), and falls back cleanly to deterministic database search (`mode: "database-local"`) when no key is set or the upstream request fails.
+- `/notifications` displays the latest 30 moderation, team review, membership, and account alerts (`GET /api/notifications`) with links to affected articles and revision histories plus **Mark read** and **Mark all read** controls.
+- `/users/:username` displays a Fandom/Wikipedia contributor masthead (`username`, `role`, `bio`, `avatarUrl`, `isVerified`, join date, editorial team badges), four summary counters (`Articles created`, `Contributed articles`, `Approved edits`, `Forum posts`), an inline bio/avatar edit form (`PUT /api/users/me`) for the signed-in owner, and two tabs: **Contributed articles** (every unique non-archived game created or edited via approved revisions with `Creator` vs `Contributor` badges) and **Edit history**.
+- `/community` (**Community Portal**) provides **General Forum** (`?scope=community`) and **All Article Talk** (`/discussions` with article links and keyword search) tabs, while `/games/:slug/talk` (**Talk** tab next to **Article**) hosts article-specific threads. Verified users start topics, post replies, pin threads (admins), or delete their own threads.
+- **Database-Only AI Navigation Assistant** (`AiNavigatorDrawer`, opened from the fixed bottom-right floating **Ask GameVault** launcher on every page or from the sidebar) sends questions to `POST /api/ai/ask`. The backend retrieves only non-archived `Game` and `Genre` records from MongoDB, optionally grounds Gemini (`GEMINI_API_KEY`, `GEMINI_MODEL`) strictly on those records with zero web browsing (`mode: "ai-grounded"`), and falls back cleanly to deterministic database search (`mode: "database-local"`) when no key is set or the upstream request fails.
 - The Main Page displays a Wikipedia **In the news** box (`GET /api/news`) alongside **From today's featured article**, seeded with 5 neutral gaming news items linked to catalog articles.
 
 ## 4. REST API routes
@@ -214,28 +235,40 @@ Stores Community Portal topics (`article: null`) and per-article **Talk** page t
 | `PUT` | `/api/users/me` | User, Admin | Updates the signed-in user's `bio` and optional `avatarUrl`. |
 | `PATCH` | `/api/users/:id/role` | Admin | Updates a user's role (`user` or `admin`), rejecting self-demotion (`400`). |
 | `PATCH` | `/api/users/:id/status` | Admin | Updates a user's status (`active` or `suspended`), rejecting self-suspension (`400`) and sending a notification. |
-| `GET` | `/api/users/:username` | Public | Returns a public contributor profile, revision statistics, and recent edits. |
+| `PATCH` | `/api/users/:id/verify` | Admin | Marks a user verified (`isVerified: true`), clears pending OTP fields, and notifies the user. |
+| `PATCH` | `/api/users/:id/unlock` | Admin | Resets `failedLoginAttempts` to `0` and clears `lockUntil`. |
+| `GET` | `/api/users/:username` | Public | Returns a public contributor profile, editorial teams, forum post count, contributed articles, revision statistics, and recent edits. |
 | `GET` | `/api/genres` | Public | Lists all genres sorted by name. |
 | `POST` | `/api/genres` | Admin | Creates a genre with unique name and slug. |
 | `PUT` | `/api/genres/:id` | Admin | Updates a genre name, slug, or description. |
 | `DELETE` | `/api/genres/:id` | Admin | Deletes a genre if no games reference it (`409` if in use). |
 | `GET` | `/api/games` | Public | Lists non-archived games (or all when admin passes `?includeArchived=true`) with `search`, `genre`, `developer`, `director`, `composer`, `engine`, `platform`, and `sort`. |
-| `GET` | `/api/games/:slug` | Public | Fetches a single game with populated `genre`, `author`, `currentRevision`, `backlinks`, and `pendingCount`. |
+| `GET` | `/api/games/:slug` | Public | Fetches a single game with populated `genre`, `author`, `editorialTeam`, `currentRevision`, `contributors`, `backlinks`, and `pendingCount`. |
 | `POST` | `/api/games` | Verified User, Admin | Creates a new article (`version: 1`) and approved Revision `#1`. |
-| `PUT` | `/api/games/:slug` | Verified User, Admin | Checks `baseVersion` (`409` on conflict); applies live (`200`) for admins or queues pending revision (`202`) for users. |
+| `PUT` | `/api/games/:slug` | Verified User, Admin | Enforces `editPolicy` (`403`) and `baseVersion` (`409`); applies live (`200`) for admins or queues `pending_team`/`pending_admin` revision (`202`) for users. |
+| `PATCH` | `/api/games/:slug/governance` | Admin | Updates an article's `editorialTeam` (`teamId` or `null`) and `editPolicy` (`open`, `team_only`, `admin_locked`). |
 | `GET` | `/api/games/:slug/revisions` | Public | Lists all revisions for an article sorted newest first. |
 | `POST` | `/api/games/:slug/revert/:revisionId` | Author, Admin | Copies an older `approved` revision into a new approved revision and updates the live game. |
 | `DELETE` | `/api/games/:slug` | Admin | Soft-archives an article (`archived: true`). |
 | `DELETE` | `/api/games/:slug/permanent` | Admin | Permanently deletes an already archived article and its revisions (`409` if still active). |
 | `POST` | `/api/games/:slug/restore` | Admin | Restores a soft-archived article (`archived: false`). |
-| `GET` | `/api/revisions/pending` | Admin | Lists all `pending` revisions sorted oldest first for moderation. |
-| `POST` | `/api/revisions/:id/approve` | Admin | Approves a pending revision, applies its snapshot, increments `game.version`, and notifies the editor. |
-| `POST` | `/api/revisions/:id/reject` | Admin | Rejects a pending revision with a required `rejectReason` and notifies the editor. |
+| `GET` | `/api/revisions/pending` | Admin | Lists `pending_admin` and `pending` revisions sorted oldest first for admin verification. |
+| `POST` | `/api/revisions/:id/team-approve` | Team Member, Admin | Endorses a teammate's `pending_team` revision (blocking self-review `403`), sets `status: "pending_admin"`, and notifies the editor. |
+| `POST` | `/api/revisions/:id/team-reject` | Team Member, Admin | Rejects a teammate's `pending_team` revision with a required `rejectReason` (blocking self-review `403`) and notifies the editor. |
+| `POST` | `/api/revisions/:id/approve` | Admin | Approves a `pending_admin` or `pending` revision, applies its snapshot, increments `game.version`, and notifies the editor. |
+| `POST` | `/api/revisions/:id/reject` | Admin | Rejects a `pending_admin` or `pending` revision with a required `rejectReason` and notifies the editor. |
+| `GET` | `/api/teams` | Public | Lists all editorial teams with populated `lead`, `members`, and assigned `articleCount`. |
+| `GET` | `/api/teams/:slug` | Public / Member | Returns team details, assigned articles, and `pending_team` revisions when authenticated as a member, lead, or admin. |
+| `POST` | `/api/teams` | Admin | Creates a new WikiProject editorial team ensuring `lead` is included in `members`. |
+| `PATCH` | `/api/teams/:slug` | Lead, Admin | Updates team description, lead (admin only), or membership and emits `team_membership` notifications. |
+| `POST` | `/api/teams/:slug/join` | Verified User, Admin | Adds the signed-in user to the editorial team. |
+| `POST` | `/api/teams/:slug/leave` | Verified User, Admin | Removes the signed-in user from the team (`400` if the user is the current team lead). |
+| `POST` | `/api/uploads/cover` | Verified User, Admin | Accepts a `.jpg` or `.png` cover image (`multipart/form-data`, field `cover`, max 2 MB, magic-byte verified) and returns `{ url: "/uploads/..." }`. |
 | `POST` | `/api/ai/ask` | Public | Answers navigation questions strictly from MongoDB `Game` and `Genre` records (Gemini grounded when `GEMINI_API_KEY` is configured, deterministic fallback otherwise). |
 | `GET` | `/api/news` | Public | Lists the latest 6 news items populated with `relatedGame` and `author`. |
 | `POST` | `/api/news` | Admin | Publishes a new item for the Main Page **In the news** box. |
 | `DELETE` | `/api/news/:id` | Admin | Deletes a news item by ID. |
-| `GET` | `/api/discussions` | Public | Lists discussions filtered by `?articleSlug=`, `?scope=community`, or recent 50, sorted pinned first then newest. |
+| `GET` | `/api/discussions` | Public | Lists discussions filtered by `?articleSlug=`, `?scope=community`, `?scope=articles`, or recent 50, sorted pinned first then newest. |
 | `POST` | `/api/discussions` | Verified User, Admin | Creates a new Community Portal or article Talk thread. |
 | `POST` | `/api/discussions/:id/replies` | Verified User, Admin | Appends a reply to an existing discussion thread. |
 | `PATCH` | `/api/discussions/:id/pin` | Admin | Toggles a discussion thread's `pinned` state. |
