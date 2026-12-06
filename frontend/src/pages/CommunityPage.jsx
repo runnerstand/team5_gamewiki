@@ -28,6 +28,8 @@ export default function CommunityPage({ games = [], genres = [] }) {
   const { user } = useAuth();
   const { t } = usePreferences();
 
+  const [portalTab, setPortalTab] = useState('general');
+  const [talkSearch, setTalkSearch] = useState('');
   const [article, setArticle] = useState(null);
   const [threads, setThreads] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -72,10 +74,17 @@ export default function CommunityPage({ games = [], genres = [] }) {
           apiFetch(`/games/${encodeURIComponent(slug)}`),
           apiFetch(`/discussions?articleSlug=${encodeURIComponent(slug)}`),
         ]).then(([gameData, discussionList]) => ({ gameData, discussionList }))
-      : apiFetch('/discussions?scope=community').then((discussionList) => ({
-          gameData: null,
-          discussionList,
-        }));
+      : portalTab === 'talk'
+        ? apiFetch('/discussions').then((discussionList) => ({
+            gameData: null,
+            discussionList: Array.isArray(discussionList)
+              ? discussionList.filter((item) => Boolean(item.article))
+              : [],
+          }))
+        : apiFetch('/discussions?scope=community').then((discussionList) => ({
+            gameData: null,
+            discussionList,
+          }));
 
     loadData
       .then(({ gameData, discussionList }) => {
@@ -97,7 +106,7 @@ export default function CommunityPage({ games = [], genres = [] }) {
     return () => {
       active = false;
     };
-  }, [isTalkPage, slug]);
+  }, [isTalkPage, slug, portalTab]);
 
   async function handleCreateTopic(event) {
     event.preventDefault();
@@ -262,6 +271,17 @@ export default function CommunityPage({ games = [], genres = [] }) {
     : t('communityPortal');
   const canDiscuss = Boolean(user && user.isVerified);
   const isAdmin = user?.role === 'admin';
+  const showArticleTalkTab = !isTalkPage && portalTab === 'talk';
+  const searchNeedle = talkSearch.trim().toLowerCase();
+  const visibleThreads = showArticleTalkTab && searchNeedle
+    ? threads.filter((thread) => {
+        return (
+          String(thread.title || '').toLowerCase().includes(searchNeedle) ||
+          String(thread.body || '').toLowerCase().includes(searchNeedle) ||
+          String(thread.article?.title || '').toLowerCase().includes(searchNeedle)
+        );
+      })
+    : threads;
 
   return (
     <div className="mw-frame">
@@ -311,13 +331,62 @@ export default function CommunityPage({ games = [], genres = [] }) {
           {isTalkPage && article ? ` · ${article.releaseYear} · ${article.developer}` : ''}
         </p>
 
+        {!isTalkPage && (
+          <div className="mw-admin-tabs" role="tablist" aria-label="Community discussion views">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={portalTab === 'general'}
+              className={portalTab === 'general' ? 'mw-button mw-button-active' : 'mw-button'}
+              onClick={() => {
+                setPortalTab('general');
+                setActionError('');
+              }}
+            >
+              General Forum
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={portalTab === 'talk'}
+              className={portalTab === 'talk' ? 'mw-button mw-button-active' : 'mw-button'}
+              onClick={() => {
+                setPortalTab('talk');
+                setActionError('');
+              }}
+            >
+              All Article Talk
+            </button>
+          </div>
+        )}
+
         {actionError && (
           <div className="mw-message-box mw-error-box" role="alert">
             {actionError}
           </div>
         )}
 
-        {canDiscuss ? (
+        {showArticleTalkTab ? (
+          <>
+            <div className="mw-message-box mw-notice-box">
+              Browse active talk threads across all encyclopedia articles. To start a new
+              article-specific discussion, open any article from the{' '}
+              <Link to="/">Main Page</Link> and switch to its Talk tab.
+            </div>
+            <div className="mw-talk-search-bar">
+              <div className="mw-control-group">
+                <label htmlFor="talk-search-input">Search article talk threads</label>
+                <input
+                  id="talk-search-input"
+                  type="search"
+                  value={talkSearch}
+                  onChange={(event) => setTalkSearch(event.target.value)}
+                  placeholder="Filter by article title, thread title, or message..."
+                />
+              </div>
+            </div>
+          </>
+        ) : canDiscuss ? (
           <form className="mw-talk-form" onSubmit={handleCreateTopic} noValidate>
             <h2>{t('newTopicHeading')}</h2>
             <div className="mw-form-field">
@@ -369,11 +438,15 @@ export default function CommunityPage({ games = [], genres = [] }) {
           </div>
         )}
 
-        {threads.length === 0 ? (
-          <div className="mw-empty-state">{t('noDiscussions')}</div>
+        {visibleThreads.length === 0 ? (
+          <div className="mw-empty-state">
+            {showArticleTalkTab && searchNeedle
+              ? 'No article talk threads match your search.'
+              : t('noDiscussions')}
+          </div>
         ) : (
           <div className="mw-talk-list">
-            {threads.map((thread) => {
+            {visibleThreads.map((thread) => {
               const replies = Array.isArray(thread.replies) ? thread.replies : [];
               const isExpanded = Boolean(expandedIds[thread._id]);
               const canDelete = Boolean(
@@ -387,6 +460,22 @@ export default function CommunityPage({ games = [], genres = [] }) {
                   key={thread._id}
                   className={thread.pinned ? 'mw-talk-card mw-talk-pinned' : 'mw-talk-card'}
                 >
+                  {showArticleTalkTab && thread.article?.slug && (
+                    <div className="mw-talk-article-bar">
+                      <Link
+                        to={`/games/${thread.article.slug}`}
+                        className="mw-status-badge mw-status-account mw-talk-article-badge"
+                      >
+                        {thread.article.title}
+                      </Link>
+                      <Link
+                        to={`/games/${thread.article.slug}/talk`}
+                        className="mw-talk-article-link"
+                      >
+                        Open article Talk page
+                      </Link>
+                    </div>
+                  )}
                   <div className="mw-talk-header">
                     <div>
                       <div className="mw-talk-title-row">

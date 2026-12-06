@@ -7,8 +7,18 @@ import { apiFetch } from '../lib/api.js';
 
 const STATUS_BADGE_CLASS = {
   approved: 'mw-status-badge mw-status-approved',
+  pending_team: 'mw-status-badge mw-status-pending',
+  pending_admin: 'mw-status-badge mw-status-pending',
   pending: 'mw-status-badge mw-status-pending',
   rejected: 'mw-status-badge mw-status-rejected',
+};
+
+const STATUS_LABELS = {
+  approved: 'Approved',
+  pending_team: 'Pending team review',
+  pending_admin: 'Pending admin review',
+  pending: 'Pending review',
+  rejected: 'Rejected',
 };
 
 function formatTimestamp(iso) {
@@ -217,8 +227,18 @@ export default function ArticleHistoryPage({ games, genres, onArticlesChanged })
                             ({rev.editor?.role || 'user'})
                           </span>
                           <span className={STATUS_BADGE_CLASS[rev.status] || 'mw-status-badge'}>
-                            {rev.status}
+                            {STATUS_LABELS[rev.status] || rev.status}
                           </span>
+                          {rev.teamReviewedBy?.username && (
+                            <span className="mw-status-badge mw-status-approved mw-team-verified-badge">
+                              Team verified by{' '}
+                              <Link
+                                to={`/users/${encodeURIComponent(rev.teamReviewedBy.username)}`}
+                              >
+                                {rev.teamReviewedBy.username}
+                              </Link>
+                            </span>
+                          )}
                           {rev._id === currentRevId && (
                             <span className="mw-current-tag">(current)</span>
                           )}

@@ -10,12 +10,13 @@ import WikiMarkdown, {
 import WikiSidebar from './components/WikiSidebar.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 import { usePreferences } from './context/PreferencesContext.jsx';
-import { apiFetch } from './lib/api.js';
+import { apiFetch, resolveMediaUrl } from './lib/api.js';
 import { LoginPage, RegisterPage, VerifyEmailPage } from './pages/AuthPages.jsx';
 import ArticleEditorPage from './pages/ArticleEditorPage.jsx';
 import ArticleHistoryPage from './pages/ArticleHistoryPage.jsx';
 import CommunityPage from './pages/CommunityPage.jsx';
 import NotificationsPage from './pages/NotificationsPage.jsx';
+import TeamsPage from './pages/TeamsPage.jsx';
 import UserProfilePage from './pages/UserProfilePage.jsx';
 import { AdminGenresPage, AdminReviewPage, AdminUsersPage } from './pages/AdminPages.jsx';
 
@@ -49,18 +50,19 @@ function buildCreditLink(key, value) {
 
 function TimelineCoverThumb({ src, alt }) {
   const [failed, setFailed] = useState(false);
+  const resolvedSrc = resolveMediaUrl(src);
 
   useEffect(() => {
     setFailed(false);
-  }, [src]);
+  }, [resolvedSrc]);
 
-  if (!src || failed) {
+  if (!resolvedSrc || failed) {
     return null;
   }
 
   return (
     <img
-      src={src}
+      src={resolvedSrc}
       alt={alt}
       className="mw-timeline-thumb"
       loading="lazy"
@@ -693,7 +695,30 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
     },
     creditLinkRow('engine', t('engine'), game.engine),
     { label: t('mode'), content: game.modes || null },
+    {
+      label: 'Editorial team',
+      content:
+        game.editorialTeam?.slug && game.editorialTeam?.name ? (
+          <Link to={`/teams/${encodeURIComponent(game.editorialTeam.slug)}`}>
+            {game.editorialTeam.name}
+          </Link>
+        ) : null,
+    },
+    {
+      label: 'Edit policy',
+      content:
+        game.editPolicy === 'team_only' ? (
+          <span className="mw-status-badge mw-status-account mw-policy-badge mw-policy-team">
+            Team only
+          </span>
+        ) : game.editPolicy === 'admin_locked' ? (
+          <span className="mw-status-badge mw-status-rejected mw-policy-badge mw-policy-locked">
+            Admin locked
+          </span>
+        ) : null,
+    },
   ].filter((row) => Boolean(row.content));
+  const resolvedCoverImage = resolveMediaUrl(game.coverImage);
 
   const categoryLinks = [];
   if (game.genre?.name) {
@@ -786,6 +811,22 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
           {game.pendingCount > 0
             ? ` · ${t('pendingEditsLabel', { count: game.pendingCount })}`
             : ''}
+          {game.editPolicy === 'team_only' && (
+            <>
+              {' · '}
+              <span className="mw-status-badge mw-status-account mw-policy-badge mw-policy-team">
+                Edit policy: Team only
+              </span>
+            </>
+          )}
+          {game.editPolicy === 'admin_locked' && (
+            <>
+              {' · '}
+              <span className="mw-status-badge mw-status-rejected mw-policy-badge mw-policy-locked">
+                Edit policy: Admin locked
+              </span>
+            </>
+          )}
         </p>
 
         {user?.role === 'admin' && game.pendingCount > 0 && (
@@ -804,10 +845,10 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
         <div className="mw-article-body">
           <aside className="wiki-infobox" aria-label={`${game.title} infobox`}>
             <div className="wiki-infobox-title">{game.title}</div>
-            {game.coverImage && !coverFailed ? (
+            {resolvedCoverImage && !coverFailed ? (
               <figure className="wiki-infobox-figure">
                 <img
-                  src={game.coverImage}
+                  src={resolvedCoverImage}
                   alt={game.coverCaption || game.title}
                   onError={() => setCoverFailed(true)}
                 />
@@ -876,6 +917,29 @@ function ArticlePage({ games, genres, onArticlesChanged }) {
                 </li>
               ))}
             </ul>
+          </section>
+        )}
+
+        {Array.isArray(game.contributors) && game.contributors.length > 0 && (
+          <section className="mw-contributors-strip" aria-label="Article contributors">
+            <span className="mw-contributors-label">Contributors:</span>
+            <div className="mw-contributors-list">
+              {game.contributors.map((contributor, index) => (
+                <Fragment key={contributor.username}>
+                  {index > 0 && (
+                    <span className="mw-contributors-sep" aria-hidden="true">
+                      &middot;
+                    </span>
+                  )}
+                  <Link
+                    to={`/users/${encodeURIComponent(contributor.username)}`}
+                    className="mw-contributor-link"
+                  >
+                    {contributor.username}
+                  </Link>
+                </Fragment>
+              ))}
+            </div>
           </section>
         )}
 
@@ -1010,6 +1074,8 @@ export default function App() {
           }
         />
         <Route path="/community" element={<CommunityPage games={games} genres={genres} />} />
+        <Route path="/teams" element={<TeamsPage games={games} genres={genres} />} />
+        <Route path="/teams/:slug" element={<TeamsPage games={games} genres={genres} />} />
         <Route path="/login" element={<LoginPage games={games} genres={genres} />} />
         <Route path="/register" element={<RegisterPage games={games} genres={genres} />} />
         <Route path="/verify-email" element={<VerifyEmailPage games={games} genres={genres} />} />

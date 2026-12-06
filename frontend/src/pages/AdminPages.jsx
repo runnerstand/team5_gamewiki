@@ -435,6 +435,34 @@ export function AdminReviewPage({ games, genres, onArticlesChanged }) {
                       )}{' '}
                       &middot; Summary: <em>{rev.editSummary}</em>
                     </p>
+                    {(rev.teamReviewedBy?.username || rev.article?.editorialTeam?.name) && (
+                      <div className="mw-review-badges">
+                        {rev.teamReviewedBy?.username && (
+                          <span className="mw-status-badge mw-status-approved mw-team-verified-badge">
+                            Team verified by{' '}
+                            <Link
+                              to={`/users/${encodeURIComponent(rev.teamReviewedBy.username)}`}
+                            >
+                              {rev.teamReviewedBy.username}
+                            </Link>
+                          </span>
+                        )}
+                        {rev.article?.editorialTeam?.name && (
+                          <span className="mw-status-badge mw-status-account">
+                            Team:{' '}
+                            {rev.article.editorialTeam.slug ? (
+                              <Link
+                                to={`/teams/${encodeURIComponent(rev.article.editorialTeam.slug)}`}
+                              >
+                                {rev.article.editorialTeam.name}
+                              </Link>
+                            ) : (
+                              rev.article.editorialTeam.name
+                            )}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -504,11 +532,19 @@ export function AdminUsersPage({ games, genres, onArticlesChanged }) {
   const { t } = usePreferences();
   const [activeTab, setActiveTab] = useState('users');
   const [users, setUsers] = useState([]);
+  const [allArticles, setAllArticles] = useState([]);
+  const [teamsList, setTeamsList] = useState([]);
   const [archivedGames, setArchivedGames] = useState([]);
   const [newsItems, setNewsItems] = useState([]);
   const [loadingUsers, setLoadingUsers] = useState(true);
+  const [loadingArticles, setLoadingArticles] = useState(false);
+  const [loadingTeams, setLoadingTeams] = useState(false);
   const [loadingArchived, setLoadingArchived] = useState(false);
   const [loadingNews, setLoadingNews] = useState(false);
+  const [articleSearch, setArticleSearch] = useState('');
+  const [newTeamName, setNewTeamName] = useState('');
+  const [newTeamDescription, setNewTeamDescription] = useState('');
+  const [newTeamLead, setNewTeamLead] = useState('');
   const [newsTitle, setNewsTitle] = useState('');
   const [newsSummary, setNewsSummary] = useState('');
   const [newsCategory, setNewsCategory] = useState('release');
@@ -522,12 +558,48 @@ export function AdminUsersPage({ games, genres, onArticlesChanged }) {
     setLoadingUsers(true);
     try {
       const data = await apiFetch('/users');
-      setUsers(data);
+      setUsers(Array.isArray(data) ? data : []);
       setError('');
     } catch (err) {
       setError(err.message);
     } finally {
       setLoadingUsers(false);
+    }
+  }
+
+  async function loadArticlesAndTeams() {
+    setLoadingArticles(true);
+    try {
+      const [gamesData, teamsData] = await Promise.all([
+        apiFetch('/games?includeArchived=true'),
+        apiFetch('/teams'),
+      ]);
+      setAllArticles(Array.isArray(gamesData) ? gamesData : []);
+      setTeamsList(Array.isArray(teamsData) ? teamsData : []);
+      setError('');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoadingArticles(false);
+    }
+  }
+
+  async function loadTeams() {
+    setLoadingTeams(true);
+    try {
+      const [teamsData, usersData] = await Promise.all([
+        apiFetch('/teams'),
+        users.length === 0 ? apiFetch('/users') : Promise.resolve(null),
+      ]);
+      setTeamsList(Array.isArray(teamsData) ? teamsData : []);
+      if (Array.isArray(usersData)) {
+        setUsers(usersData);
+      }
+      setError('');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoadingTeams(false);
     }
   }
 
@@ -567,6 +639,10 @@ export function AdminUsersPage({ games, genres, onArticlesChanged }) {
     }
     if (activeTab === 'users') {
       loadUsers();
+    } else if (activeTab === 'articles') {
+      loadArticlesAndTeams();
+    } else if (activeTab === 'teams') {
+      loadTeams();
     } else if (activeTab === 'archived') {
       loadArchived();
     } else if (activeTab === 'news') {
@@ -616,6 +692,143 @@ export function AdminUsersPage({ games, genres, onArticlesChanged }) {
         prev.map((entry) => (entry._id === targetUser._id ? { ...entry, ...res.user } : entry))
       );
       setNotice(`Updated ${targetUser.username} status to ${res.user.status}.`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyKey('');
+    }
+  }
+
+  async function handleVerifyUser(targetUser) {
+    setError('');
+    setNotice('');
+    setBusyKey(`verify-${targetUser._id}`);
+    try {
+      const res = await apiFetch(`/users/${targetUser._id}/verify`, {
+        method: 'PATCH',
+      });
+      setUsers((prev) =>
+        prev.map((entry) => (entry._id === targetUser._id ? { ...entry, ...res.user } : entry))
+      );
+      setNotice(`Verified email for ${targetUser.username}.`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyKey('');
+    }
+  }
+
+  async function handleUnlockUser(targetUser) {
+    setError('');
+    setNotice('');
+    setBusyKey(`unlock-${targetUser._id}`);
+    try {
+      const res = await apiFetch(`/users/${targetUser._id}/unlock`, {
+        method: 'PATCH',
+      });
+      setUsers((prev) =>
+        prev.map((entry) =>
+          entry._id === targetUser._id
+            ? { ...entry, ...res.user, isLocked: false, lockUntil: null }
+            : entry
+        )
+      );
+      setNotice(`Unlocked account for ${targetUser.username}.`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyKey('');
+    }
+  }
+
+  async function handleGovernanceChange(article, nextTeamId, nextEditPolicy) {
+    setError('');
+    setNotice('');
+    setBusyKey(`gov-${article.slug}`);
+    try {
+      const res = await apiFetch(`/games/${encodeURIComponent(article.slug)}/governance`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          editorialTeam: nextTeamId || null,
+          editPolicy: nextEditPolicy,
+        }),
+      });
+      setAllArticles((prev) =>
+        prev.map((entry) => (entry.slug === article.slug ? res.game : entry))
+      );
+      await onArticlesChanged();
+      setNotice(`Updated governance for "${article.title}".`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyKey('');
+    }
+  }
+
+  async function handleArchiveToggleInArticles(article) {
+    setError('');
+    setNotice('');
+    setBusyKey(`art-archive-${article.slug}`);
+    try {
+      if (article.archived) {
+        const res = await apiFetch(`/games/${encodeURIComponent(article.slug)}/restore`, {
+          method: 'POST',
+        });
+        setAllArticles((prev) =>
+          prev.map((entry) => (entry.slug === article.slug ? res.game : entry))
+        );
+        setNotice(`Restored article "${article.title}".`);
+      } else {
+        const res = await apiFetch(`/games/${encodeURIComponent(article.slug)}`, {
+          method: 'DELETE',
+        });
+        setAllArticles((prev) =>
+          prev.map((entry) => (entry.slug === article.slug ? res.game : entry))
+        );
+        setNotice(`Archived article "${article.title}".`);
+      }
+      await onArticlesChanged();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyKey('');
+    }
+  }
+
+  async function handleCreateTeam(event) {
+    event.preventDefault();
+    const name = newTeamName.trim();
+    const description = newTeamDescription.trim();
+    if (!name || name.length > 80) {
+      setError('Team name must be between 1 and 80 characters.');
+      return;
+    }
+    if (description.length > 300) {
+      setError('Team description must be at most 300 characters.');
+      return;
+    }
+    if (!newTeamLead) {
+      setError('Select a team lead before creating a team.');
+      return;
+    }
+
+    setError('');
+    setNotice('');
+    setBusyKey('create-team');
+    try {
+      await apiFetch('/teams', {
+        method: 'POST',
+        body: JSON.stringify({
+          name,
+          description,
+          lead: newTeamLead,
+        }),
+      });
+      setNewTeamName('');
+      setNewTeamDescription('');
+      setNewTeamLead('');
+      await loadTeams();
+      setNotice(`Created editorial team "${name}".`);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -735,6 +948,24 @@ export function AdminUsersPage({ games, genres, onArticlesChanged }) {
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === 'articles'}
+          className={activeTab === 'articles' ? 'mw-button mw-button-active' : 'mw-button'}
+          onClick={() => handleSelectTab('articles')}
+        >
+          Articles
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'teams'}
+          className={activeTab === 'teams' ? 'mw-button mw-button-active' : 'mw-button'}
+          onClick={() => handleSelectTab('teams')}
+        >
+          Teams
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === 'archived'}
           className={activeTab === 'archived' ? 'mw-button mw-button-active' : 'mw-button'}
           onClick={() => handleSelectTab('archived')}
@@ -787,6 +1018,9 @@ export function AdminUsersPage({ games, genres, onArticlesChanged }) {
               <tbody>
                 {users.map((u) => {
                   const isSelf = u._id === user._id;
+                  const isLocked = Boolean(
+                    u.isLocked || (u.lockUntil && new Date(u.lockUntil).getTime() > Date.now())
+                  );
                   return (
                     <tr key={u._id}>
                       <td>
@@ -799,7 +1033,14 @@ export function AdminUsersPage({ games, genres, onArticlesChanged }) {
                       </td>
                       <td>{u.email}</td>
                       <td>{u.role}</td>
-                      <td>{u.status}</td>
+                      <td>
+                        <div className="mw-status-cell">
+                          <span>{u.status}</span>
+                          {isLocked && (
+                            <span className="mw-status-badge mw-status-rejected">Locked</span>
+                          )}
+                        </div>
+                      </td>
                       <td>{u.isVerified ? 'Yes' : 'No'}</td>
                       <td>{u.revisionCount ?? 0}</td>
                       <td>
@@ -825,6 +1066,26 @@ export function AdminUsersPage({ games, genres, onArticlesChanged }) {
                           >
                             {u.status === 'suspended' ? 'Activate' : 'Suspend'}
                           </button>
+                          {!u.isVerified && (
+                            <button
+                              type="button"
+                              className="mw-button mw-button-primary"
+                              disabled={Boolean(busyKey)}
+                              onClick={() => handleVerifyUser(u)}
+                            >
+                              {busyKey === `verify-${u._id}` ? 'Verifying...' : 'Verify'}
+                            </button>
+                          )}
+                          {isLocked && (
+                            <button
+                              type="button"
+                              className="mw-button"
+                              disabled={Boolean(busyKey)}
+                              onClick={() => handleUnlockUser(u)}
+                            >
+                              {busyKey === `unlock-${u._id}` ? 'Unlocking...' : 'Unlock'}
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -834,6 +1095,244 @@ export function AdminUsersPage({ games, genres, onArticlesChanged }) {
             </table>
           </div>
         )
+      ) : activeTab === 'articles' ? (
+        <>
+          <div className="mw-admin-filter-bar">
+            <div className="mw-control-group">
+              <label htmlFor="admin-article-search">Filter articles by title, slug, or developer</label>
+              <input
+                id="admin-article-search"
+                type="search"
+                value={articleSearch}
+                onChange={(event) => setArticleSearch(event.target.value)}
+                placeholder="Search articles..."
+              />
+            </div>
+          </div>
+
+          {loadingArticles ? (
+            <div className="mw-empty-state">Loading articles...</div>
+          ) : (() => {
+            const needle = articleSearch.trim().toLowerCase();
+            const filtered = allArticles.filter((g) => {
+              if (!needle) {
+                return true;
+              }
+              return (
+                String(g.title || '').toLowerCase().includes(needle) ||
+                String(g.slug || '').toLowerCase().includes(needle) ||
+                String(g.developer || '').toLowerCase().includes(needle)
+              );
+            });
+
+            if (filtered.length === 0) {
+              return <div className="mw-empty-state">No matching articles found.</div>;
+            }
+
+            return (
+              <div className="mw-table-wrap">
+                <table className="mw-directory-table">
+                  <thead>
+                    <tr>
+                      <th>Article</th>
+                      <th>Status</th>
+                      <th>Editorial team</th>
+                      <th>Edit policy</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map((g) => {
+                      const currentTeamId = g.editorialTeam?._id || g.editorialTeam || '';
+                      const currentPolicy = g.editPolicy || 'open';
+                      return (
+                        <tr key={g._id || g.slug}>
+                          <td>
+                            <Link to={`/games/${g.slug}`} className="mw-article-link">
+                              {g.title}
+                            </Link>
+                            <div className="mw-entry-meta">
+                              <code>{g.slug}</code> &middot; {g.developer} ({g.releaseYear})
+                            </div>
+                          </td>
+                          <td>
+                            <span
+                              className={
+                                g.archived
+                                  ? 'mw-status-badge mw-status-rejected'
+                                  : 'mw-status-badge mw-status-approved'
+                              }
+                            >
+                              {g.archived ? 'Archived' : 'Active'}
+                            </span>
+                          </td>
+                          <td>
+                            <select
+                              aria-label={`Editorial team for ${g.title}`}
+                              className="mw-table-select"
+                              value={currentTeamId}
+                              disabled={Boolean(busyKey)}
+                              onChange={(event) =>
+                                handleGovernanceChange(g, event.target.value, currentPolicy)
+                              }
+                            >
+                              <option value="">None</option>
+                              {teamsList.map((team) => (
+                                <option key={team._id} value={team._id}>
+                                  {team.name}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td>
+                            <select
+                              aria-label={`Edit policy for ${g.title}`}
+                              className="mw-table-select"
+                              value={currentPolicy}
+                              disabled={Boolean(busyKey)}
+                              onChange={(event) =>
+                                handleGovernanceChange(g, currentTeamId, event.target.value)
+                              }
+                            >
+                              <option value="open">Open</option>
+                              <option value="team_only">Team only</option>
+                              <option value="admin_locked">Admin locked</option>
+                            </select>
+                          </td>
+                          <td>
+                            <div className="mw-inline-actions">
+                              <Link to={`/games/${g.slug}/edit`} className="mw-button">
+                                Edit
+                              </Link>
+                              <button
+                                type="button"
+                                className={
+                                  g.archived
+                                    ? 'mw-button mw-button-primary'
+                                    : 'mw-button mw-button-danger'
+                                }
+                                disabled={Boolean(busyKey)}
+                                onClick={() => handleArchiveToggleInArticles(g)}
+                              >
+                                {busyKey === `art-archive-${g.slug}`
+                                  ? 'Updating...'
+                                  : g.archived
+                                    ? 'Restore'
+                                    : 'Archive'}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
+        </>
+      ) : activeTab === 'teams' ? (
+        <>
+          <form className="mw-admin-team-form" onSubmit={handleCreateTeam} noValidate>
+            <div className="mw-form-grid">
+              <div className="mw-form-field">
+                <label htmlFor="admin-team-name">Team name</label>
+                <input
+                  id="admin-team-name"
+                  type="text"
+                  maxLength={80}
+                  value={newTeamName}
+                  onChange={(event) => setNewTeamName(event.target.value)}
+                  placeholder="e.g. WikiProject RPGs"
+                  disabled={Boolean(busyKey)}
+                />
+              </div>
+              <div className="mw-form-field">
+                <label htmlFor="admin-team-lead">Team lead</label>
+                <select
+                  id="admin-team-lead"
+                  value={newTeamLead}
+                  onChange={(event) => setNewTeamLead(event.target.value)}
+                  disabled={Boolean(busyKey)}
+                >
+                  <option value="">Select team lead...</option>
+                  {users.map((u) => (
+                    <option key={u._id} value={u._id}>
+                      {u.username} ({u.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="mw-form-field">
+              <label htmlFor="admin-team-description">Description (max 300 characters)</label>
+              <textarea
+                id="admin-team-description"
+                rows={2}
+                maxLength={300}
+                value={newTeamDescription}
+                onChange={(event) => setNewTeamDescription(event.target.value)}
+                placeholder="Scope and editorial mission for this WikiProject team"
+                disabled={Boolean(busyKey)}
+              />
+            </div>
+            <div className="mw-form-actions">
+              <button
+                type="submit"
+                className="mw-button mw-button-primary"
+                disabled={Boolean(busyKey)}
+              >
+                {busyKey === 'create-team' ? 'Creating...' : 'Create team'}
+              </button>
+            </div>
+          </form>
+
+          {loadingTeams ? (
+            <div className="mw-empty-state">Loading teams...</div>
+          ) : teamsList.length === 0 ? (
+            <div className="mw-empty-state">No editorial teams created yet.</div>
+          ) : (
+            <div className="mw-table-wrap">
+              <table className="mw-directory-table">
+                <thead>
+                  <tr>
+                    <th>Team</th>
+                    <th>Lead</th>
+                    <th>Members</th>
+                    <th>Articles</th>
+                    <th>Description</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {teamsList.map((team) => (
+                    <tr key={team._id}>
+                      <td>
+                        <Link
+                          to={`/teams/${encodeURIComponent(team.slug)}`}
+                          className="mw-article-link"
+                        >
+                          {team.name}
+                        </Link>
+                      </td>
+                      <td>
+                        {team.lead?.username ? (
+                          <Link to={`/users/${encodeURIComponent(team.lead.username)}`}>
+                            {team.lead.username}
+                          </Link>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td>{Array.isArray(team.members) ? team.members.length : 0}</td>
+                      <td>{team.articleCount ?? 0}</td>
+                      <td>{team.description || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       ) : activeTab === 'archived' ? (
         loadingArchived ? (
         <div className="mw-empty-state">Loading archived articles...</div>

@@ -2,12 +2,22 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import WikiSidebar from '../components/WikiSidebar.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
-import { apiFetch } from '../lib/api.js';
+import { apiFetch, resolveMediaUrl } from '../lib/api.js';
 
 const STATUS_BADGE_CLASS = {
   approved: 'mw-status-badge mw-status-approved',
+  pending_team: 'mw-status-badge mw-status-pending',
+  pending_admin: 'mw-status-badge mw-status-pending',
   pending: 'mw-status-badge mw-status-pending',
   rejected: 'mw-status-badge mw-status-rejected',
+};
+
+const STATUS_LABELS = {
+  approved: 'Approved',
+  pending_team: 'Pending team review',
+  pending_admin: 'Pending admin review',
+  pending: 'Pending review',
+  rejected: 'Rejected',
 };
 
 function isValidOptionalHttpUrl(value) {
@@ -41,9 +51,11 @@ export default function UserProfilePage({ games, genres }) {
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileError, setProfileError] = useState('');
   const [profileNotice, setProfileNotice] = useState('');
+  const [activeTab, setActiveTab] = useState('articles');
 
   useEffect(() => {
     document.title = `${username} - GameVault`;
+    setActiveTab('articles');
   }, [username]);
 
   useEffect(() => {
@@ -158,9 +170,12 @@ export default function UserProfilePage({ games, genres }) {
     );
   }
 
-  const { profile, stats, recentEdits } = data;
+  const { profile, stats, recentEdits, teams = [], contributedArticles = [] } = data;
   const isOwnProfile =
     Boolean(user) && user.username.toLowerCase() === profile.username.toLowerCase();
+  const resolvedAvatar = resolveMediaUrl(profile.avatarUrl);
+  const contributedCount = stats?.contributedArticleCount ?? contributedArticles.length;
+  const forumPostCount = data.discussionCount ?? stats?.discussionCount ?? 0;
 
   return (
     <div className="mw-frame">
@@ -176,10 +191,10 @@ export default function UserProfilePage({ games, genres }) {
         <h1 className="mw-article-title">User:{profile.username}</h1>
         <p className="mw-tagline-sub">From GameVault, the free video game encyclopedia</p>
 
-        <section className="mw-profile-header" aria-label="Contributor profile">
-          {profile.avatarUrl && !avatarFailed ? (
+        <section className="mw-profile-header mw-profile-masthead" aria-label="Contributor profile">
+          {resolvedAvatar && !avatarFailed ? (
             <img
-              src={profile.avatarUrl}
+              src={resolvedAvatar}
               alt={`${profile.username} avatar`}
               className="mw-profile-avatar"
               onError={() => setAvatarFailed(true)}
@@ -208,25 +223,40 @@ export default function UserProfilePage({ games, genres }) {
             <p className="mw-profile-bio">
               {profile.bio ? profile.bio : 'No bio provided yet.'}
             </p>
+            {teams.length > 0 && (
+              <div className="mw-profile-teams" aria-label="Editorial teams">
+                <span className="mw-profile-teams-label">Editorial teams:</span>
+                {teams.map((team) => (
+                  <Link
+                    key={team._id || team.slug}
+                    to={`/teams/${encodeURIComponent(team.slug)}`}
+                    className="mw-status-badge mw-status-account mw-team-badge"
+                  >
+                    {team.name}
+                    {team.isLead ? ' (Lead)' : ''}
+                  </Link>
+                ))}
+              </div>
+            )}
           </div>
         </section>
 
         <section className="mw-profile-stats" aria-label="Contributor statistics">
           <div className="mw-stat-cell">
             <span className="mw-stat-value">{stats?.articleCount ?? 0}</span>
-            <span className="mw-stat-label">Articles authored</span>
+            <span className="mw-stat-label">Articles created</span>
+          </div>
+          <div className="mw-stat-cell">
+            <span className="mw-stat-value">{contributedCount}</span>
+            <span className="mw-stat-label">Contributed articles</span>
           </div>
           <div className="mw-stat-cell">
             <span className="mw-stat-value">{stats?.approvedRevisions ?? 0}</span>
             <span className="mw-stat-label">Approved edits</span>
           </div>
           <div className="mw-stat-cell">
-            <span className="mw-stat-value">{stats?.pendingRevisions ?? 0}</span>
-            <span className="mw-stat-label">Pending edits</span>
-          </div>
-          <div className="mw-stat-cell">
-            <span className="mw-stat-value">{stats?.rejectedRevisions ?? 0}</span>
-            <span className="mw-stat-label">Rejected edits</span>
+            <span className="mw-stat-value">{forumPostCount}</span>
+            <span className="mw-stat-label">Forum posts</span>
           </div>
         </section>
 
@@ -283,43 +313,124 @@ export default function UserProfilePage({ games, genres }) {
           </section>
         )}
 
-        <section aria-labelledby="recent-edits-heading">
-          <h2 id="recent-edits-heading" className="mw-section-heading">
-            Recent edits
-          </h2>
-          {!recentEdits || recentEdits.length === 0 ? (
-            <div className="mw-empty-state">No edits recorded yet.</div>
-          ) : (
-            <ul className="mw-history-list">
-              {recentEdits.map((edit) => (
-                <li key={edit._id} className="mw-history-row">
-                  <div className="mw-history-details">
-                    <div className="mw-history-meta">
-                      <Link to={`/games/${edit.article.slug}`} className="mw-article-link">
-                        {edit.article.title}
-                      </Link>
-                      <strong>#{edit.revisionNumber}</strong>
-                      <span>{formatTimestamp(edit.createdAt)}</span>
-                      <span className={STATUS_BADGE_CLASS[edit.status] || 'mw-status-badge'}>
-                        {edit.status}
-                      </span>
-                      <Link to={`/games/${edit.article.slug}/history`}>History</Link>
-                    </div>
-                    <div className="mw-history-summary">
-                      <em>{edit.editSummary}</em>
-                      {edit.status === 'rejected' && edit.rejectReason && (
-                        <span className="mw-reject-reason">
-                          {' '}
-                          &middot; Rejected: {edit.rejectReason}
+        <div className="mw-admin-tabs mw-profile-tabs" role="tablist" aria-label="User contributions">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'articles'}
+            className={activeTab === 'articles' ? 'mw-button mw-button-active' : 'mw-button'}
+            onClick={() => setActiveTab('articles')}
+          >
+            Contributed articles ({contributedArticles.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'history'}
+            className={activeTab === 'history' ? 'mw-button mw-button-active' : 'mw-button'}
+            onClick={() => setActiveTab('history')}
+          >
+            Edit history ({recentEdits ? recentEdits.length : 0})
+          </button>
+        </div>
+
+        {activeTab === 'articles' ? (
+          <section aria-labelledby="contributed-articles-heading">
+            <h2 id="contributed-articles-heading" className="mw-section-heading">
+              Contributed articles
+            </h2>
+            {contributedArticles.length === 0 ? (
+              <div className="mw-empty-state">No contributed articles recorded yet.</div>
+            ) : (
+              <div className="mw-table-wrap">
+                <table className="mw-directory-table mw-contrib-table">
+                  <thead>
+                    <tr>
+                      <th>Article</th>
+                      <th>Genre</th>
+                      <th>Release</th>
+                      <th>Developer</th>
+                      <th>Role</th>
+                      <th>Approved edits</th>
+                      <th>Links</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {contributedArticles.map((item) => (
+                      <tr key={item.slug}>
+                        <td>
+                          <Link to={`/games/${item.slug}`} className="mw-article-link">
+                            {item.title}
+                          </Link>
+                        </td>
+                        <td>{item.genreName || '—'}</td>
+                        <td>{item.releaseYear}</td>
+                        <td>{item.developer}</td>
+                        <td>
+                          <span
+                            className={
+                              item.isCreator
+                                ? 'mw-status-badge mw-status-approved'
+                                : 'mw-status-badge mw-status-account'
+                            }
+                          >
+                            {item.isCreator ? 'Creator' : 'Contributor'}
+                          </span>
+                        </td>
+                        <td>{item.approvedEditCount ?? 0}</td>
+                        <td>
+                          <div className="mw-inline-actions">
+                            <Link to={`/games/${item.slug}`}>Article</Link>
+                            <span aria-hidden="true">&middot;</span>
+                            <Link to={`/games/${item.slug}/history`}>History</Link>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        ) : (
+          <section aria-labelledby="recent-edits-heading">
+            <h2 id="recent-edits-heading" className="mw-section-heading">
+              Edit history
+            </h2>
+            {!recentEdits || recentEdits.length === 0 ? (
+              <div className="mw-empty-state">No edits recorded yet.</div>
+            ) : (
+              <ul className="mw-history-list">
+                {recentEdits.map((edit) => (
+                  <li key={edit._id} className="mw-history-row">
+                    <div className="mw-history-details">
+                      <div className="mw-history-meta">
+                        <Link to={`/games/${edit.article.slug}`} className="mw-article-link">
+                          {edit.article.title}
+                        </Link>
+                        <strong>#{edit.revisionNumber}</strong>
+                        <span>{formatTimestamp(edit.createdAt)}</span>
+                        <span className={STATUS_BADGE_CLASS[edit.status] || 'mw-status-badge'}>
+                          {STATUS_LABELS[edit.status] || edit.status}
                         </span>
-                      )}
+                        <Link to={`/games/${edit.article.slug}/history`}>History</Link>
+                      </div>
+                      <div className="mw-history-summary">
+                        <em>{edit.editSummary}</em>
+                        {edit.status === 'rejected' && edit.rejectReason && (
+                          <span className="mw-reject-reason">
+                            {' '}
+                            &middot; Rejected: {edit.rejectReason}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
       </main>
     </div>
   );

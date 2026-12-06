@@ -8,6 +8,9 @@ const NOTIFICATION_BADGES = {
   revision_approved: { label: 'Approved', className: 'mw-status-badge mw-status-approved' },
   revision_rejected: { label: 'Rejected', className: 'mw-status-badge mw-status-rejected' },
   account_status: { label: 'Account', className: 'mw-status-badge mw-status-account' },
+  team_review_requested: { label: 'Team review', className: 'mw-status-badge mw-status-pending' },
+  team_forwarded: { label: 'Forwarded', className: 'mw-status-badge mw-status-account' },
+  team_membership: { label: 'Team', className: 'mw-status-badge mw-status-account' },
 };
 
 function formatTimestamp(iso) {
