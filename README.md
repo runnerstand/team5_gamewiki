@@ -85,10 +85,14 @@ GameVault/
     └── src/
         ├── components/
         │   ├── AiNavigatorDrawer.jsx
+        │   ├── CoverImageModal.jsx
         │   ├── DiffViewer.jsx
         │   ├── DiscussionBoard.jsx
+        │   ├── EditConflictBox.jsx
+        │   ├── LeadParagraph.jsx
         │   ├── Navbar.jsx
         │   ├── TagSelectBox.jsx
+        │   ├── VisualEditorToolbar.jsx
         │   ├── WikiMarkdown.jsx
         │   └── WikiSidebar.jsx
         ├── context/
@@ -98,11 +102,22 @@ GameVault/
         │   ├── api.js
         │   └── i18n.js
         ├── pages/
-        │   ├── AdminPages.jsx
+        │   ├── admin/
+        │   │   ├── AdminAccessGate.jsx
+        │   │   ├── AdminArchivedTab.jsx
+        │   │   ├── AdminArticlesTab.jsx
+        │   │   ├── AdminGenresPage.jsx
+        │   │   ├── AdminNewsTab.jsx
+        │   │   ├── AdminReviewPage.jsx
+        │   │   ├── AdminTeamsTab.jsx
+        │   │   └── AdminUsersPage.jsx
         │   ├── ArticleEditorPage.jsx
         │   ├── ArticleHistoryPage.jsx
+        │   ├── ArticlePage.jsx
         │   ├── AuthPages.jsx
         │   ├── CommunityPage.jsx
+        │   ├── HomePage.jsx
+        │   ├── NotFoundPage.jsx
         │   ├── NotificationsPage.jsx
         │   ├── TeamsPage.jsx
         │   └── UserProfilePage.jsx
