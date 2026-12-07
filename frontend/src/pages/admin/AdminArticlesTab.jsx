@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext.jsx';
 import { apiFetch } from '../../lib/api.js';
 
 export default function AdminArticlesTab({ onArticlesChanged, setError, setNotice }) {
+  const { refreshPendingCount } = useAuth();
   const [allArticles, setAllArticles] = useState([]);
   const [teamsList, setTeamsList] = useState([]);
   const [loadingArticles, setLoadingArticles] = useState(true);
@@ -46,6 +48,7 @@ export default function AdminArticlesTab({ onArticlesChanged, setError, setNotic
         prev.map((entry) => (entry.slug === article.slug ? res.game : entry))
       );
       await onArticlesChanged();
+      await refreshPendingCount();
       setNotice(`Updated governance for "${article.title}".`);
     } catch (err) {
       setError(err.message);

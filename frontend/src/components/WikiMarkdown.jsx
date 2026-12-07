@@ -40,32 +40,57 @@ function renderParagraph({ node, children }) {
 
 function forEachMarkdownLine(content, onLine) {
   const lines = String(content || '').split(/\r?\n/);
+  let fenceChar = '';
   let fenceLength = 0;
 
   for (const line of lines) {
     if (fenceLength === 0) {
-      const openFenceMatch = line.match(/^\s*(`{3,})[^`]*$/);
+      const openFenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
       if (openFenceMatch) {
-        fenceLength = openFenceMatch[1].length;
-        onLine(line, true);
-        continue;
+        const marker = openFenceMatch[1];
+        const markerChar = marker[0];
+        const rest = line.slice(openFenceMatch[0].length);
+        if (markerChar === '~' || !rest.includes('`')) {
+          fenceChar = markerChar;
+          fenceLength = marker.length;
+          onLine(line, true);
+          continue;
+        }
       }
       onLine(line, false);
       continue;
     }
 
-    const closeFenceMatch = line.match(/^\s*(`{3,})\s*$/);
+    const closeFenceRe = fenceChar === '`' ? /^\s*(`{3,})\s*$/ : /^\s*(~{3,})\s*$/;
+    const closeFenceMatch = line.match(closeFenceRe);
     if (closeFenceMatch && closeFenceMatch[1].length >= fenceLength) {
+      fenceChar = '';
       fenceLength = 0;
     }
     onLine(line, true);
   }
 }
 
+function createHeadingIdAllocator() {
+  const seenIds = new Map();
+  let headingCount = 0;
+
+  return function allocateHeadingId(heading) {
+    headingCount += 1;
+    const baseId = slugifyHeading(heading) || `section-${headingCount}`;
+    const count = seenIds.get(baseId) || 0;
+    seenIds.set(baseId, count + 1);
+    return count === 0 ? baseId : `${baseId}-${count + 1}`;
+  };
+}
+
 export function splitMarkdownSections(content) {
   const sections = [];
+  const allocateHeadingId = createHeadingIdAllocator();
   let currentHeading = null;
+  let currentId = null;
   let currentLines = [];
+  let currentSubHeadingIds = {};
   let sectionIndex = 0;
 
   function flushSection() {
@@ -78,29 +103,42 @@ export function splitMarkdownSections(content) {
           id: null,
           body: introText,
           isSpoiler: false,
+          subHeadingIdsByLine: currentSubHeadingIds,
         });
       }
       return;
     }
 
-    const id = slugifyHeading(currentHeading);
     sections.push({
-      key: `${id}-${sectionIndex}`,
+      key: `${currentId}-${sectionIndex}`,
       heading: currentHeading,
-      id,
+      id: currentId,
       body: currentLines.join('\n'),
       isSpoiler: SPOILER_HEADING_PATTERN.test(currentHeading),
+      subHeadingIdsByLine: currentSubHeadingIds,
     });
     sectionIndex += 1;
   }
 
   forEachMarkdownLine(content, (line, isFenced) => {
     if (!isFenced && line.startsWith('## ')) {
-      flushSection();
-      currentHeading = line.slice(3).trim();
-      currentLines = [];
-    } else {
-      currentLines.push(line);
+      const headingText = line.slice(3).trim();
+      if (headingText) {
+        flushSection();
+        currentHeading = headingText;
+        currentId = allocateHeadingId(headingText);
+        currentLines = [];
+        currentSubHeadingIds = {};
+        return;
+      }
+    }
+
+    currentLines.push(line);
+    if (!isFenced && line.startsWith('### ')) {
+      const subHeadingText = line.slice(4).trim();
+      if (subHeadingText) {
+        currentSubHeadingIds[currentLines.length] = allocateHeadingId(subHeadingText);
+      }
     }
   });
 
@@ -110,7 +148,7 @@ export function splitMarkdownSections(content) {
 
 export function extractArticleHeadings(content) {
   const headings = [];
-  const seenIds = new Map();
+  const allocateHeadingId = createHeadingIdAllocator();
 
   forEachMarkdownLine(content, (line, isFenced) => {
     if (isFenced) {
@@ -133,10 +171,7 @@ export function extractArticleHeadings(content) {
       return;
     }
 
-    const baseId = slugifyHeading(heading) || `section-${headings.length + 1}`;
-    const count = seenIds.get(baseId) || 0;
-    seenIds.set(baseId, count + 1);
-    const id = count === 0 ? baseId : `${baseId}-${count + 1}`;
+    const id = allocateHeadingId(heading);
 
     headings.push({
       key: `${id}-${headings.length}`,
@@ -160,7 +195,7 @@ export default function WikiMarkdown({
   user,
   warningLabel = 'Spoiler Warning',
 }) {
-  const markdownComponents = {
+  const baseComponents = {
     a: ({ href, children }) => {
       if (!href || !href.startsWith('/games/')) {
         return <a href={href}>{children}</a>;
@@ -168,7 +203,7 @@ export default function WikiMarkdown({
 
       const [pathPart, queryPart] = href.split('?');
       const targetSlug = pathPart.slice('/games/'.length);
-      const exists = games.length === 0 || games.some((entry) => entry.slug === targetSlug);
+      const exists = games.some((entry) => entry.slug === targetSlug);
 
       if (exists) {
         return <Link to={pathPart}>{children}</Link>;
@@ -183,11 +218,6 @@ export default function WikiMarkdown({
         </Link>
       );
     },
-    h3: ({ children }) => (
-      <h3 id={slugifyHeading(extractNodeText(children))} className="mw-subsection-heading">
-        {children}
-      </h3>
-    ),
     img: renderFigureImage,
     p: renderParagraph,
   };
@@ -197,9 +227,23 @@ export default function WikiMarkdown({
   return (
     <>
       {sections.map((section) => {
+        const sectionComponents = {
+          ...baseComponents,
+          h3: ({ node, children }) => {
+            const line = node?.position?.start?.line;
+            const mappedId = line ? section.subHeadingIdsByLine?.[line] : '';
+            const id = mappedId || slugifyHeading(extractNodeText(children));
+            return (
+              <h3 id={id} className="mw-subsection-heading">
+                {children}
+              </h3>
+            );
+          },
+        };
+
         if (section.heading === null) {
           return (
-            <ReactMarkdown key={section.key} components={markdownComponents}>
+            <ReactMarkdown key={section.key} components={sectionComponents}>
               {renderWikiLinksToMarkdown(section.body)}
             </ReactMarkdown>
           );
@@ -215,7 +259,7 @@ export default function WikiMarkdown({
               )}
               {section.heading}
             </h2>
-            <ReactMarkdown components={markdownComponents}>
+            <ReactMarkdown components={sectionComponents}>
               {renderWikiLinksToMarkdown(section.body)}
             </ReactMarkdown>
           </Fragment>

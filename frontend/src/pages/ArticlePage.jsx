@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import LeadParagraph from '../components/LeadParagraph.jsx';
 import WikiMarkdown, {
@@ -72,6 +72,11 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
       active = false;
     };
   }, [slug]);
+
+  const tocHeadings = useMemo(
+    () => extractArticleHeadings(game?.content || ''),
+    [game?.content]
+  );
 
   async function handleArchiveToggle() {
     if (!game) return;
@@ -153,7 +158,6 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
   }
 
   const headings = splitMarkdownSections(game.content).filter((section) => section.heading !== null);
-  const tocHeadings = extractArticleHeadings(game.content);
   const platforms = Array.isArray(game.platforms) ? game.platforms.filter(Boolean) : [];
   const editPolicyMeta = EDIT_POLICY_META[game.editPolicy] || null;
   const creditLinkRow = (key, label, value) => ({

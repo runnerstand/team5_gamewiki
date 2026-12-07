@@ -71,10 +71,12 @@ export function AuthProvider({ children }) {
       })
       .catch((err) => {
         if (!active || err?.name === 'AbortError') return;
-        localStorage.removeItem(TOKEN_STORAGE_KEY);
-        setUser(null);
-        setPendingCount(0);
-        setUnreadNotifications(0);
+        if (err?.status === 401 || err?.status === 403) {
+          localStorage.removeItem(TOKEN_STORAGE_KEY);
+          setUser(null);
+          setPendingCount(0);
+          setUnreadNotifications(0);
+        }
         setAuthLoading(false);
       });
 

@@ -23,7 +23,7 @@ export default function AdminNewsTab({ games, setError, setNotice }) {
   async function loadNews() {
     setLoadingNews(true);
     try {
-      const data = await apiFetch('/news');
+      const data = await apiFetch('/news?all=true');
       setNewsItems(Array.isArray(data) ? data : []);
       setError('');
     } catch (err) {

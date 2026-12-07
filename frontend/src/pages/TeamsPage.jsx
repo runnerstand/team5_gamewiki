@@ -214,7 +214,7 @@ function TeamsIndexView({ games, genres }) {
 }
 
 function TeamDetailView({ slug, games, genres }) {
-  const { user } = useAuth();
+  const { user, refreshPendingCount } = useAuth();
   const { t } = usePreferences();
   const [data, setData] = useState(null);
   const [teamThreads, setTeamThreads] = useState([]);
@@ -345,6 +345,7 @@ function TeamDetailView({ slug, games, genres }) {
     try {
       await apiFetch(`/revisions/${revisionId}/team-approve`, { method: 'POST' });
       await loadTeam();
+      await refreshPendingCount();
       setNotice('Revision verified by team and forwarded to admin review.');
     } catch (err) {
       setActionError(err.message);

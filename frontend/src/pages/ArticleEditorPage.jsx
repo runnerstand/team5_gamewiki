@@ -192,6 +192,7 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
 
     let active = true;
     setLoading(true);
+    setForm(EMPTY_FORM);
     setLoadError('');
     setError('');
     setNotice('');
@@ -224,6 +225,7 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
       })
       .catch((err) => {
         if (!active) return;
+        setForm(EMPTY_FORM);
         setLoadError(err.message);
         setLoading(false);
       });
@@ -308,7 +310,7 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
   function applyHeading(level) {
     const currentValue = form.content;
     const { start, end } = getSelectionBounds();
-    const lineStart = currentValue.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+    const lineStart = start === 0 ? 0 : currentValue.lastIndexOf('\n', start - 1) + 1;
     const rawLineEnd = currentValue.indexOf('\n', end);
     const lineEnd = rawLineEnd === -1 ? currentValue.length : rawLineEnd;
     const block = currentValue.slice(lineStart, lineEnd);
@@ -341,7 +343,7 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
   function applyList(kind) {
     const currentValue = form.content;
     const { start, end } = getSelectionBounds();
-    const lineStart = currentValue.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+    const lineStart = start === 0 ? 0 : currentValue.lastIndexOf('\n', start - 1) + 1;
     const rawLineEnd = currentValue.indexOf('\n', end);
     const lineEnd = rawLineEnd === -1 ? currentValue.length : rawLineEnd;
     const block = currentValue.slice(lineStart, lineEnd);
@@ -381,7 +383,7 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
     let rangeEnd = end;
 
     if (rangeStart === rangeEnd) {
-      rangeStart = currentValue.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+      rangeStart = start === 0 ? 0 : currentValue.lastIndexOf('\n', start - 1) + 1;
       const rawLineEnd = currentValue.indexOf('\n', end);
       rangeEnd = rawLineEnd === -1 ? currentValue.length : rawLineEnd;
     }

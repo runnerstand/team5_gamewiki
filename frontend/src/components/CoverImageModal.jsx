@@ -57,7 +57,8 @@ export default function CoverImageModal({
     }
 
     function handleKeyDown(event) {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !coverUploading) {
+        setCoverDragActive(false);
         setCoverModalOpen(false);
       }
     }
@@ -66,7 +67,7 @@ export default function CoverImageModal({
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [coverModalOpen]);
+  }, [coverModalOpen, coverUploading]);
 
   function openCoverModal() {
     setDraftCoverUrl(coverImage);

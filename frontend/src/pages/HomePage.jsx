@@ -151,7 +151,7 @@ export default function HomePage({ games, genres, genreRecords, loading, error }
     nextGenre,
     nextView,
     nextCreditFilters = activeCreditFilters,
-    nextSearch = urlSearch
+    nextSearch = search.trim()
   ) {
     const nextParams = {};
     if (nextGenre && nextGenre !== 'all') {

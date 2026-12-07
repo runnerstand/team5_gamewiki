@@ -44,6 +44,9 @@ export default function ArticleHistoryPage({ games, genres, onArticlesChanged })
   const loadHistory = useCallback(async () => {
     const requestedSlug = slug;
     setLoading(true);
+    setGame(null);
+    setRevisions([]);
+    setComparedPair(null);
     setError('');
     try {
       const [loadedGame, loadedRevisions] = await Promise.all([
@@ -62,6 +65,9 @@ export default function ArticleHistoryPage({ games, genres, onArticlesChanged })
       }
     } catch (err) {
       if (activeSlugRef.current !== requestedSlug) return;
+      setGame(null);
+      setRevisions([]);
+      setComparedPair(null);
       setError(err.message);
     } finally {
       if (activeSlugRef.current === requestedSlug) {

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext.jsx';
 import { apiFetch } from '../../lib/api.js';
 
 export default function AdminArchivedTab({ onArticlesChanged, setError, setNotice }) {
+  const { refreshPendingCount } = useAuth();
   const [archivedGames, setArchivedGames] = useState([]);
   const [loadingArchived, setLoadingArchived] = useState(true);
   const [confirmDeleteSlug, setConfirmDeleteSlug] = useState('');
@@ -51,6 +53,7 @@ export default function AdminArchivedTab({ onArticlesChanged, setError, setNotic
       setConfirmDeleteSlug('');
       await loadArchived();
       await onArticlesChanged();
+      await refreshPendingCount();
       setNotice(`Permanently deleted article "${slug}".`);
     } catch (err) {
       setError(err.message);

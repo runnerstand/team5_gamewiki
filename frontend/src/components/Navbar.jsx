@@ -19,26 +19,88 @@ export default function Navbar({ games = [] }) {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState('');
   const [quickQuery, setQuickQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
 
-  const appearanceRef = useRef(null);
+  const navMenusRef = useRef(null);
   const searchRef = useRef(null);
+  const closeTimerRef = useRef(null);
+  const pinnedMenuRef = useRef('');
+  const openedByRef = useRef({ menu: '', source: '', at: 0 });
+
+  function clearCloseTimer() {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }
+
+  function closeNavMenu() {
+    clearCloseTimer();
+    pinnedMenuRef.current = '';
+    openedByRef.current = { menu: '', source: '', at: 0 };
+    setOpenMenu('');
+  }
+
+  function handleMenuMouseEnter(menuId) {
+    clearCloseTimer();
+    if (openMenu !== menuId) {
+      pinnedMenuRef.current = '';
+      openedByRef.current = { menu: menuId, source: 'hover', at: Date.now() };
+      setOpenMenu(menuId);
+    }
+  }
+
+  function handleMenuMouseLeave(menuId) {
+    clearCloseTimer();
+    closeTimerRef.current = setTimeout(() => {
+      if (pinnedMenuRef.current !== menuId) {
+        setOpenMenu((prev) => (prev === menuId ? '' : prev));
+      }
+      closeTimerRef.current = null;
+    }, 140);
+  }
+
+  function handleMenuTriggerClick(menuId) {
+    clearCloseTimer();
+    if (openMenu !== menuId) {
+      pinnedMenuRef.current = menuId;
+      openedByRef.current = { menu: menuId, source: 'click', at: Date.now() };
+      setOpenMenu(menuId);
+      return;
+    }
+    const justHovered =
+      openedByRef.current.menu === menuId &&
+      openedByRef.current.source === 'hover' &&
+      Date.now() - openedByRef.current.at < 350;
+    if (justHovered && pinnedMenuRef.current !== menuId) {
+      pinnedMenuRef.current = menuId;
+      openedByRef.current = { menu: menuId, source: 'click', at: Date.now() };
+      return;
+    }
+    closeNavMenu();
+  }
 
   useEffect(() => {
-    setAppearanceOpen(false);
+    return () => {
+      clearCloseTimer();
+    };
+  }, []);
+
+  useEffect(() => {
+    closeNavMenu();
     setSearchOpen(false);
   }, [location.pathname, location.search]);
 
   useEffect(() => {
-    if (!appearanceOpen && !searchOpen) {
+    if (!openMenu && !searchOpen) {
       return undefined;
     }
 
     function handlePointerDown(event) {
-      if (appearanceOpen && appearanceRef.current && !appearanceRef.current.contains(event.target)) {
-        setAppearanceOpen(false);
+      if (openMenu && navMenusRef.current && !navMenusRef.current.contains(event.target)) {
+        closeNavMenu();
       }
       if (searchOpen && searchRef.current && !searchRef.current.contains(event.target)) {
         setSearchOpen(false);
@@ -47,7 +109,7 @@ export default function Navbar({ games = [] }) {
 
     function handleKeyDown(event) {
       if (event.key === 'Escape') {
-        setAppearanceOpen(false);
+        closeNavMenu();
         setSearchOpen(false);
       }
     }
@@ -58,7 +120,7 @@ export default function Navbar({ games = [] }) {
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [appearanceOpen, searchOpen]);
+  }, [openMenu, searchOpen]);
 
   const historyMatch = location.pathname.match(/^\/games\/([^/]+)\/history\/?$/);
   const historySlug = historyMatch?.[1] || '';
@@ -107,6 +169,7 @@ export default function Navbar({ games = [] }) {
   }
 
   function handleLogout() {
+    closeNavMenu();
     logout();
     navigate('/');
   }
@@ -203,65 +266,221 @@ export default function Navbar({ games = [] }) {
         </div>
 
         <div className="mw-header-right">
-          <div className="mw-personal-bar" aria-label={t('personalTools')}>
+          <div className="mw-personal-bar" aria-label={t('personalTools')} ref={navMenusRef}>
             {authLoading ? (
               <span className="mw-user-muted">{t('checkingSession')}</span>
             ) : user ? (
               <>
-                <span>
-                  <Link
-                    to={`/users/${encodeURIComponent(user.username)}`}
-                    className="mw-user-identity"
-                  >
-                    {user.username}
-                  </Link>{' '}
-                  ({user.role})
-                </span>
-                <span aria-hidden="true">&middot;</span>
-                <Link to="/notifications">
-                  {t('notifications')} ({unreadNotifications})
-                </Link>
-                <span aria-hidden="true">&middot;</span>
-                <Link to="/games/new">{t('createArticle')}</Link>
                 {user.role === 'admin' && (
-                  <>
-                    <span aria-hidden="true">&middot;</span>
-                    <Link to="/admin/review">
-                      {t('reviewQueue')} ({pendingCount})
-                    </Link>
-                    <span aria-hidden="true">&middot;</span>
-                    <Link to="/admin/users">{t('manageUsers')}</Link>
-                    <span aria-hidden="true">&middot;</span>
-                    <Link to="/admin/genres">{t('manageGenres')}</Link>
-                  </>
+                  <div
+                    className="mw-nav-menu"
+                    onMouseEnter={() => handleMenuMouseEnter('admin')}
+                    onMouseLeave={() => handleMenuMouseLeave('admin')}
+                  >
+                    <button
+                      type="button"
+                      className={
+                        openMenu === 'admin'
+                          ? 'mw-button mw-button-active mw-nav-menu-trigger'
+                          : 'mw-button mw-nav-menu-trigger'
+                      }
+                      aria-expanded={openMenu === 'admin'}
+                      aria-haspopup="menu"
+                      onClick={() => handleMenuTriggerClick('admin')}
+                    >
+                      <span>{t('adminMenu')}</span>
+                      {pendingCount > 0 && <span className="mw-nav-badge">{pendingCount}</span>}
+                      <span className="mw-nav-caret" aria-hidden="true">
+                        &#9662;
+                      </span>
+                    </button>
+
+                    {openMenu === 'admin' && (
+                      <div className="mw-nav-dropdown" role="menu" aria-label={t('adminMenu')}>
+                        <Link
+                          to="/admin/review"
+                          role="menuitem"
+                          className="mw-nav-dropdown-item"
+                          onClick={closeNavMenu}
+                        >
+                          <span>
+                            {t('reviewQueue')} ({pendingCount})
+                          </span>
+                        </Link>
+                        <Link
+                          to="/admin/users"
+                          role="menuitem"
+                          className="mw-nav-dropdown-item"
+                          onClick={closeNavMenu}
+                        >
+                          {t('manageUsers')}
+                        </Link>
+                        <Link
+                          to="/admin/genres"
+                          role="menuitem"
+                          className="mw-nav-dropdown-item"
+                          onClick={closeNavMenu}
+                        >
+                          {t('manageGenres')}
+                        </Link>
+                      </div>
+                    )}
+                  </div>
                 )}
-                <span aria-hidden="true">&middot;</span>
-                <button type="button" className="mw-link-button" onClick={handleLogout}>
-                  {t('logOut')}
-                </button>
+
+                <div
+                  className="mw-nav-menu"
+                  onMouseEnter={() => handleMenuMouseEnter('user')}
+                  onMouseLeave={() => handleMenuMouseLeave('user')}
+                >
+                  <button
+                    type="button"
+                    className={
+                      openMenu === 'user'
+                        ? 'mw-button mw-button-active mw-nav-menu-trigger'
+                        : 'mw-button mw-nav-menu-trigger'
+                    }
+                    aria-expanded={openMenu === 'user'}
+                    aria-haspopup="menu"
+                    onClick={() => handleMenuTriggerClick('user')}
+                  >
+                    <span className="mw-user-identity">{user.username}</span>
+                    {unreadNotifications > 0 && (
+                      <span className="mw-nav-badge">{unreadNotifications}</span>
+                    )}
+                    <span className="mw-nav-caret" aria-hidden="true">
+                      &#9662;
+                    </span>
+                  </button>
+
+                  {openMenu === 'user' && (
+                    <div className="mw-nav-dropdown" role="menu" aria-label={user.username}>
+                      <Link
+                        to={`/users/${encodeURIComponent(user.username)}`}
+                        role="menuitem"
+                        className="mw-nav-dropdown-item mw-nav-dropdown-profile"
+                        onClick={closeNavMenu}
+                      >
+                        <span>
+                          {t('myProfile')}: <strong>{user.username}</strong> ({user.role})
+                        </span>
+                      </Link>
+                      <Link
+                        to="/games/new"
+                        role="menuitem"
+                        className="mw-nav-dropdown-item"
+                        onClick={closeNavMenu}
+                      >
+                        {t('createArticle')}
+                      </Link>
+                      <Link
+                        to="/notifications"
+                        role="menuitem"
+                        className="mw-nav-dropdown-item"
+                        onClick={closeNavMenu}
+                      >
+                        <span>
+                          {t('notifications')} ({unreadNotifications})
+                        </span>
+                      </Link>
+                      <Link
+                        to="/teams"
+                        role="menuitem"
+                        className="mw-nav-dropdown-item"
+                        onClick={closeNavMenu}
+                      >
+                        {t('editorialTeams')}
+                      </Link>
+                      <Link
+                        to="/community"
+                        role="menuitem"
+                        className="mw-nav-dropdown-item"
+                        onClick={closeNavMenu}
+                      >
+                        {t('communityPortal')}
+                      </Link>
+                      <div className="mw-nav-dropdown-divider" role="separator" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="mw-nav-dropdown-item mw-nav-dropdown-danger"
+                        onClick={handleLogout}
+                      >
+                        {t('logOut')}
+                      </button>
+                    </div>
+                  )}
+                </div>
               </>
             ) : (
-              <>
-                <span className="mw-user-muted">{t('notLoggedIn')}</span>
-                <span aria-hidden="true">&middot;</span>
-                <Link to="/register">{t('createAccount')}</Link>
-                <span aria-hidden="true">&middot;</span>
-                <Link to="/login">{t('logIn')}</Link>
-              </>
+              <div
+                className="mw-nav-menu"
+                onMouseEnter={() => handleMenuMouseEnter('account')}
+                onMouseLeave={() => handleMenuMouseLeave('account')}
+              >
+                <button
+                  type="button"
+                  className={
+                    openMenu === 'account'
+                      ? 'mw-button mw-button-active mw-nav-menu-trigger'
+                      : 'mw-button mw-nav-menu-trigger'
+                  }
+                  aria-expanded={openMenu === 'account'}
+                  aria-haspopup="menu"
+                  onClick={() => handleMenuTriggerClick('account')}
+                >
+                  <span>{t('accountMenu')}</span>
+                  <span className="mw-nav-caret" aria-hidden="true">
+                    &#9662;
+                  </span>
+                </button>
+
+                {openMenu === 'account' && (
+                  <div className="mw-nav-dropdown" role="menu" aria-label={t('accountMenu')}>
+                    <Link
+                      to="/login"
+                      role="menuitem"
+                      className="mw-nav-dropdown-item"
+                      onClick={closeNavMenu}
+                    >
+                      {t('logIn')}
+                    </Link>
+                    <Link
+                      to="/register"
+                      role="menuitem"
+                      className="mw-nav-dropdown-item"
+                      onClick={closeNavMenu}
+                    >
+                      {t('createAccount')}
+                    </Link>
+                  </div>
+                )}
+              </div>
             )}
 
-            <div className="mw-appearance-wrap" ref={appearanceRef}>
+            <div
+              className="mw-nav-menu mw-appearance-wrap"
+              onMouseEnter={() => handleMenuMouseEnter('appearance')}
+              onMouseLeave={() => handleMenuMouseLeave('appearance')}
+            >
               <button
                 type="button"
-                className="mw-button mw-appearance-toggle"
-                aria-expanded={appearanceOpen}
+                className={
+                  openMenu === 'appearance'
+                    ? 'mw-button mw-button-active mw-nav-menu-trigger mw-appearance-toggle'
+                    : 'mw-button mw-nav-menu-trigger mw-appearance-toggle'
+                }
+                aria-expanded={openMenu === 'appearance'}
                 aria-haspopup="true"
-                onClick={() => setAppearanceOpen((prev) => !prev)}
+                onClick={() => handleMenuTriggerClick('appearance')}
               >
-                {t('appearance')}
+                <span>{t('appearance')}</span>
+                <span className="mw-nav-caret" aria-hidden="true">
+                  &#9662;
+                </span>
               </button>
 
-              {appearanceOpen && (
+              {openMenu === 'appearance' && (
                 <div className="mw-appearance-popover" role="dialog" aria-label={t('appearance')}>
                   <div className="mw-appearance-group">
                     <span className="mw-appearance-label">{t('theme')}</span>
