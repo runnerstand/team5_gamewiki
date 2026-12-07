@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import LeadParagraph from '../components/LeadParagraph.jsx';
 import WikiSidebar from '../components/WikiSidebar.jsx';
@@ -28,6 +28,18 @@ const CREDIT_FILTER_DEFS = [
   { key: 'platform', labelKey: 'platform' },
   { key: 'decade', labelKey: 'decadeLabel' },
 ];
+
+const AZ_BUCKETS = ['0-9', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
+
+function getTitleBucket(title) {
+  const cleaned = String(title || '').trim().toUpperCase();
+  const match = cleaned.match(/[A-Z0-9]/);
+  if (!match) {
+    return '0-9';
+  }
+  const ch = match[0];
+  return ch >= 'A' && ch <= 'Z' ? ch : '0-9';
+}
 
 function TimelineCoverThumb({ src, alt }) {
   const [failed, setFailed] = useState(false);
@@ -71,6 +83,7 @@ export default function HomePage({ games, genres, genreRecords, loading, error }
   const urlSearch = searchParams.get('search') || '';
   const [search, setSearch] = useState(urlSearch);
   const [sort, setSort] = useState('year_desc');
+  const [selectedLetter, setSelectedLetter] = useState('all');
   const [newsItems, setNewsItems] = useState([]);
   const [newsLoading, setNewsLoading] = useState(true);
   const [newsError, setNewsError] = useState('');
@@ -120,32 +133,105 @@ export default function HomePage({ games, genres, genreRecords, loading, error }
     ...def,
     value: (searchParams.get(def.key) || '').trim(),
   })).filter((item) => Boolean(item.value));
+  const creditFilterKey = activeCreditFilters.map((f) => `${f.key}=${f.value}`).join('&');
   const featuredGame = games.find((g) => g.slug === FEATURED_GAME_SLUG) || games[0];
   const query = search.trim().toLowerCase();
+  const isFilteredView =
+    selectedGenre !== 'all' ||
+    activeCreditFilters.length > 0 ||
+    view === 'timeline' ||
+    query.length > 0;
 
-  const matchingGames = games
-    .filter((game) => {
-      const genreName = game.genre?.name || '';
-      const genreMatch = selectedGenre === 'all' || genreName === selectedGenre;
-      const textMatch =
-        query.length === 0 ||
-        game.title.toLowerCase().includes(query) ||
-        game.developer.toLowerCase().includes(query);
-      const creditMatch = activeCreditFilters.every(({ key, value }) => {
-        const target = value.toLowerCase();
-        if (key === 'platform') {
-          return (game.platforms || []).some(
-            (platform) => String(platform || '').trim().toLowerCase() === target
-          );
-        }
-        if (key === 'decade') {
-          return `${Math.floor(game.releaseYear / 10) * 10}s`.toLowerCase() === target;
-        }
-        return String(game[key] || '').trim().toLowerCase() === target;
-      });
-      return genreMatch && textMatch && creditMatch;
-    })
-    .sort(SORT_COMPARATORS[sort]);
+  useEffect(() => {
+    setSelectedLetter('all');
+  }, [selectedGenre, view, search, creditFilterKey]);
+
+  const baseMatchingGames = useMemo(
+    () =>
+      games
+        .filter((game) => {
+          const genreName = game.genre?.name || '';
+          const genreMatch = selectedGenre === 'all' || genreName === selectedGenre;
+          const textMatch =
+            query.length === 0 ||
+            game.title.toLowerCase().includes(query) ||
+            game.developer.toLowerCase().includes(query);
+          const creditMatch = activeCreditFilters.every(({ key, value }) => {
+            const target = value.toLowerCase();
+            if (key === 'platform') {
+              return (game.platforms || []).some(
+                (platform) => String(platform || '').trim().toLowerCase() === target
+              );
+            }
+            if (key === 'decade') {
+              return `${Math.floor(game.releaseYear / 10) * 10}s`.toLowerCase() === target;
+            }
+            return String(game[key] || '').trim().toLowerCase() === target;
+          });
+          return genreMatch && textMatch && creditMatch;
+        })
+        .sort(SORT_COMPARATORS[sort]),
+    [games, selectedGenre, query, creditFilterKey, sort]
+  );
+
+  const availableLetters = useMemo(
+    () => new Set(baseMatchingGames.map((game) => getTitleBucket(game.title))),
+    [baseMatchingGames]
+  );
+
+  const displayedGames = useMemo(
+    () =>
+      view === 'index' && selectedLetter !== 'all'
+        ? baseMatchingGames.filter((game) => getTitleBucket(game.title) === selectedLetter)
+        : baseMatchingGames,
+    [view, selectedLetter, baseMatchingGames]
+  );
+
+  const activeGenreRecord =
+    selectedGenre !== 'all' ? genreRecords.find((g) => g.name === selectedGenre) : null;
+
+  const categoryHeadingText =
+    selectedGenre !== 'all' && view === 'timeline'
+      ? t('historyEvolutionOf', { genre: selectedGenre })
+      : selectedGenre !== 'all'
+        ? t('categoryPrefix', { name: selectedGenre })
+        : view === 'timeline'
+          ? t('timelineView')
+          : t('filteredResultsHeading');
+
+  const decadeGroups = useMemo(
+    () => (view === 'timeline' ? groupGamesByDecade(baseMatchingGames) : []),
+    [view, baseMatchingGames]
+  );
+
+  const tocHeadings = useMemo(() => {
+    if (!isFilteredView) {
+      return [
+        featuredGame
+          ? { key: 'featured', id: 'featured-heading', heading: t('featuredHeading'), level: 2 }
+          : null,
+        { key: 'news', id: 'news-heading', heading: t('inTheNewsHeading'), level: 2 },
+        { key: 'index', id: 'directory-heading', heading: t('indexHeading'), level: 2 },
+      ].filter(Boolean);
+    }
+
+    if (view === 'timeline') {
+      return [
+        { key: 'category', id: 'category-heading', heading: categoryHeadingText, level: 2 },
+        ...decadeGroups.map((group) => ({
+          key: group.decade,
+          id: `decade-${group.decade}`,
+          heading: t('decadeLabel', { decade: group.decade.replace(/s$/i, '') }),
+          level: 3,
+        })),
+      ];
+    }
+
+    return [
+      { key: 'category', id: 'category-heading', heading: categoryHeadingText, level: 2 },
+      { key: 'index', id: 'directory-heading', heading: t('indexHeading'), level: 2 },
+    ];
+  }, [isFilteredView, view, featuredGame, categoryHeadingText, decadeGroups, t]);
 
   function updateSearchQuery(
     nextGenre,
@@ -186,7 +272,8 @@ export default function HomePage({ games, genres, genreRecords, loading, error }
   function handleResetFilters() {
     setSearch('');
     setSort('year_desc');
-    updateSearchQuery('all', view, [], '');
+    setSelectedLetter('all');
+    updateSearchQuery('all', 'index', [], '');
   }
 
   if (loading) {
@@ -214,90 +301,122 @@ export default function HomePage({ games, genres, genreRecords, loading, error }
     );
   }
 
-  const activeGenreRecord =
-    selectedGenre !== 'all' ? genreRecords.find((g) => g.name === selectedGenre) : null;
-  const decadeGroups = view === 'timeline' ? groupGamesByDecade(matchingGames) : [];
-
   return (
     <div className="mw-frame">
-      <WikiSidebar games={games} genres={genres} activeGenre={selectedGenre} view={view} />
+      <WikiSidebar
+        games={games}
+        genres={genres}
+        activeGenre={selectedGenre}
+        view={view}
+        tocHeadings={tocHeadings}
+      />
       <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
           <span className="mw-tab active">{t('mainPage')}</span>
         </div>
 
-        <section className="mw-welcome-banner">
-          <div className="mw-welcome-text">
-            <h1>{t('welcomeTitle')}</h1>
-            <p>{t('welcomeSubtitle', { articles: games.length, genres: genres.length })}</p>
-          </div>
-        </section>
-
-        <div className={featuredGame ? 'mw-portal-grid' : 'mw-portal-grid mw-portal-grid-single'}>
-          {featuredGame && (
-            <section className="mw-featured-box" aria-labelledby="featured-heading">
-              <h2 id="featured-heading" className="mw-box-header">
-                {t('featuredHeading')}
-              </h2>
-              <div className="mw-featured-body">
-                <h3>
-                  <Link to={`/games/${featuredGame.slug}`}>{featuredGame.title}</Link>
-                  <span className="mw-featured-meta">
-                    {' '}
-                    ({featuredGame.releaseYear}, {featuredGame.developer}, {featuredGame.genre?.name})
-                  </span>
-                </h3>
-                <LeadParagraph game={featuredGame} />
+        {isFilteredView ? (
+          <section className="mw-category-header" aria-labelledby="category-heading">
+            <h1 id="category-heading" className="mw-category-title">
+              {categoryHeadingText}
+            </h1>
+            {selectedGenre !== 'all' && activeGenreRecord?.description && (
+              <p className="mw-category-desc">{activeGenreRecord.description}</p>
+            )}
+            <div className="mw-category-meta">
+              <span>
+                {displayedGames.length === 1
+                  ? t('articleCountSingular', { count: 1 })
+                  : t('articlesCount', { count: displayedGames.length })}
+              </span>
+              <button type="button" className="mw-link-button" onClick={handleResetFilters}>
+                {t('backToMainPage')}
+              </button>
+            </div>
+          </section>
+        ) : (
+          <>
+            <section className="mw-welcome-banner">
+              <div className="mw-welcome-text">
+                <h1>{t('welcomeTitle')}</h1>
+                <p>{t('welcomeSubtitle', { articles: games.length, genres: genres.length })}</p>
               </div>
             </section>
-          )}
 
-          <section className="mw-news-box" aria-labelledby="news-heading">
-            <h2 id="news-heading" className="mw-box-header">
-              {t('inTheNewsHeading')}
-            </h2>
-            {newsLoading ? (
-              <p className="mw-news-empty">{t('loadingCatalog')}</p>
-            ) : newsError ? (
-              <div className="mw-message-box mw-error-box" role="alert">
-                {newsError}
-              </div>
-            ) : newsItems.length === 0 ? (
-              <p className="mw-news-empty">{t('newsEmpty')}</p>
-            ) : (
-              <ul className="mw-news-list">
-                {newsItems.map((item) => {
-                  const catKey = NEWS_CATEGORY_KEY[item.category] || 'newsCategoryIndustry';
-                  const rawDate = item.publishedAt || item.createdAt;
-                  const formattedDate = rawDate
-                    ? new Date(rawDate).toLocaleDateString(language === 'vi' ? 'vi-VN' : 'en-US')
-                    : '';
+            <div
+              className={featuredGame ? 'mw-portal-grid' : 'mw-portal-grid mw-portal-grid-single'}
+            >
+              {featuredGame && (
+                <section className="mw-featured-box" aria-labelledby="featured-heading">
+                  <h2 id="featured-heading" className="mw-box-header">
+                    {t('featuredHeading')}
+                  </h2>
+                  <div className="mw-featured-body">
+                    <h3>
+                      <Link to={`/games/${featuredGame.slug}`}>{featuredGame.title}</Link>
+                      <span className="mw-featured-meta">
+                        {' '}
+                        ({featuredGame.releaseYear}, {featuredGame.developer},{' '}
+                        {featuredGame.genre?.name})
+                      </span>
+                    </h3>
+                    <LeadParagraph game={featuredGame} />
+                  </div>
+                </section>
+              )}
 
-                  return (
-                    <li key={item._id} className="mw-news-item">
-                      <div className="mw-news-item-header">
-                        <span className={`mw-news-cat mw-news-cat-${item.category || 'industry'}`}>
-                          {t(catKey)}
-                        </span>
-                        {formattedDate && <span className="mw-news-date">{formattedDate}</span>}
-                      </div>
-                      <strong className="mw-news-title">{item.title}</strong>
-                      <p className="mw-news-summary">{item.summary}</p>
-                      {item.relatedGame?.slug && (
-                        <Link
-                          to={`/games/${item.relatedGame.slug}`}
-                          className="mw-news-related"
-                        >
-                          {t('newsRelatedArticle')}: {item.relatedGame.title}
-                        </Link>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        </div>
+              <section className="mw-news-box" aria-labelledby="news-heading">
+                <h2 id="news-heading" className="mw-box-header">
+                  {t('inTheNewsHeading')}
+                </h2>
+                {newsLoading ? (
+                  <p className="mw-news-empty">{t('loadingCatalog')}</p>
+                ) : newsError ? (
+                  <div className="mw-message-box mw-error-box" role="alert">
+                    {newsError}
+                  </div>
+                ) : newsItems.length === 0 ? (
+                  <p className="mw-news-empty">{t('newsEmpty')}</p>
+                ) : (
+                  <ul className="mw-news-list">
+                    {newsItems.map((item) => {
+                      const catKey = NEWS_CATEGORY_KEY[item.category] || 'newsCategoryIndustry';
+                      const rawDate = item.publishedAt || item.createdAt;
+                      const formattedDate = rawDate
+                        ? new Date(rawDate).toLocaleDateString(
+                            language === 'vi' ? 'vi-VN' : 'en-US'
+                          )
+                        : '';
+
+                      return (
+                        <li key={item._id} className="mw-news-item">
+                          <div className="mw-news-item-header">
+                            <span
+                              className={`mw-news-cat mw-news-cat-${item.category || 'industry'}`}
+                            >
+                              {t(catKey)}
+                            </span>
+                            {formattedDate && <span className="mw-news-date">{formattedDate}</span>}
+                          </div>
+                          <strong className="mw-news-title">{item.title}</strong>
+                          <p className="mw-news-summary">{item.summary}</p>
+                          {item.relatedGame?.slug && (
+                            <Link
+                              to={`/games/${item.relatedGame.slug}`}
+                              className="mw-news-related"
+                            >
+                              {t('newsRelatedArticle')}: {item.relatedGame.title}
+                            </Link>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+            </div>
+          </>
+        )}
 
         <section aria-labelledby="directory-heading">
           <h2 id="directory-heading" className="mw-section-heading">
@@ -392,7 +511,38 @@ export default function HomePage({ games, genres, genreRecords, loading, error }
             </div>
           )}
 
-          {matchingGames.length === 0 ? (
+          {view === 'index' && (
+            <nav className="mw-az-bar" aria-label={t('azFilterLabel')}>
+              <button
+                type="button"
+                className={
+                  selectedLetter === 'all' ? 'mw-az-btn mw-az-btn-all active' : 'mw-az-btn mw-az-btn-all'
+                }
+                aria-pressed={selectedLetter === 'all'}
+                onClick={() => setSelectedLetter('all')}
+              >
+                {t('allLetters')}
+              </button>
+              {AZ_BUCKETS.map((letter) => {
+                const isAvailable = availableLetters.has(letter);
+                const isActive = selectedLetter === letter;
+                return (
+                  <button
+                    key={letter}
+                    type="button"
+                    className={isActive ? 'mw-az-btn active' : 'mw-az-btn'}
+                    disabled={!isAvailable}
+                    aria-pressed={isActive}
+                    onClick={() => setSelectedLetter(isActive ? 'all' : letter)}
+                  >
+                    {letter}
+                  </button>
+                );
+              })}
+            </nav>
+          )}
+
+          {displayedGames.length === 0 ? (
             <div className="mw-empty-state">
               <p>{t('emptyCatalog')}</p>
               <button type="button" className="mw-button" onClick={handleResetFilters}>
@@ -401,16 +551,9 @@ export default function HomePage({ games, genres, genreRecords, loading, error }
             </div>
           ) : view === 'timeline' ? (
             <>
-              {selectedGenre !== 'all' && (
-                <div className="mw-timeline-genre-callout">
-                  <h3>{t('historyEvolutionOf', { genre: selectedGenre })}</h3>
-                  {activeGenreRecord?.description && <p>{activeGenreRecord.description}</p>}
-                </div>
-              )}
-
               {decadeGroups.map((group) => (
                 <section key={group.decade} className="mw-timeline-decade">
-                  <h3 className="mw-timeline-decade-heading">
+                  <h3 id={`decade-${group.decade}`} className="mw-timeline-decade-heading">
                     {t('decadeLabel', { decade: group.decade.replace(/s$/i, '') })}
                   </h3>
                   <ol className="mw-timeline">
@@ -469,7 +612,7 @@ export default function HomePage({ games, genres, genreRecords, loading, error }
                     </tr>
                   </thead>
                   <tbody>
-                    {matchingGames.map((game) => (
+                    {displayedGames.map((game) => (
                       <tr key={game.slug}>
                         <td>
                           <Link to={`/games/${game.slug}`} className="mw-article-link">
@@ -487,7 +630,7 @@ export default function HomePage({ games, genres, genreRecords, loading, error }
               </div>
 
               <div className="mw-entry-list">
-                {matchingGames.map((game) => (
+                {displayedGames.map((game) => (
                   <article key={game.slug} className="mw-entry-item">
                     <div className="mw-entry-header">
                       <h3>

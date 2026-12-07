@@ -185,6 +185,13 @@ export const TRANSLATIONS = {
     contributedArticlesTab: 'Contributed articles',
     editHistoryTab: 'Edit history',
     contributorsLabel: 'Contributors',
+    categoryPrefix: 'Category: {name}',
+    filteredResultsHeading: 'Filtered articles',
+    allLetters: 'All',
+    azFilterLabel: 'Filter articles alphabetically',
+    articlesCount: '{count} articles',
+    articleCountSingular: '{count} article',
+    backToMainPage: 'Back to Main page',
   },
   vi: {
     skipToContent: 'Chuyển đến nội dung',
@@ -372,6 +379,13 @@ export const TRANSLATIONS = {
     contributedArticlesTab: 'Bài viết đã đóng góp',
     editHistoryTab: 'Lịch sử sửa đổi',
     contributorsLabel: 'Người đóng góp',
+    categoryPrefix: 'Danh mục: {name}',
+    filteredResultsHeading: 'Bài viết đã lọc',
+    allLetters: 'Tất cả',
+    azFilterLabel: 'Lọc bài viết theo bảng chữ cái',
+    articlesCount: '{count} bài viết',
+    articleCountSingular: '{count} bài viết',
+    backToMainPage: 'Quay lại Trang chính',
   },
 };
 
