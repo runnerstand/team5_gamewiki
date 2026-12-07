@@ -143,12 +143,13 @@ Stores neutral gaming news items displayed in the Main Page **In the news** box 
 
 ### 2.7 `discussions` collection (`Discussion` model)
 
-Stores Community Portal topics (`article: null`) and per-article **Talk** page threads (`article: ObjectId`).
+Stores Community Portal topics (`article: null, team: null`), WikiProject **Team Talk** threads (`article: null, team: ObjectId`), and per-article **Talk** page threads (`article: ObjectId, team: null`).
 
 | Field | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
 | `_id` | `ObjectId` | Auto-generated | Primary key. |
-| `article` | `ObjectId` | Optional, `ref: "Game"`, default `null`, indexed | Linked article (`null` for Community Portal topics). |
+| `article` | `ObjectId` | Optional, `ref: "Game"`, default `null`, indexed | Linked article (`null` for Community Portal and Team Talk topics). |
+| `team` | `ObjectId` | Optional, `ref: "Team"`, default `null`, indexed | Linked editorial team (`null` for Community Portal and Article Talk topics). |
 | `author` | `ObjectId` | Required, `ref: "User"` | Verified contributor who started the thread. |
 | `title` | `String` | Required, trimmed, max 140 chars | Topic heading. |
 | `body` | `String` | Required, trimmed, max 2000 chars | Initial discussion post. |
@@ -206,7 +207,7 @@ Stores WikiProject editorial teams that curate assigned articles and run stage-1
 - Article authors and admins can click **Revert** on any older `approved` revision (`POST /api/games/:slug/revert/:revisionId`), creating a new approved revision and incrementing `game.version`.
 
 ### 3.5 Editorial teams, two-stage moderation, and admin controls (`/teams`, `/admin/review`, `/admin/users`, `/admin/genres`)
-- `/teams` and `/teams/:slug` (`TeamsPage`) let readers browse WikiProject teams, verified users join or leave teams (team leads require admin reassignment before leaving), and team members/leads review `pending_team` edits using `<DiffViewer />` with **Team Agree & Forward to Admin** (`POST /api/revisions/:id/team-approve`) or **Return with Reason** (`POST /api/revisions/:id/team-reject`). Self-review is blocked (`403`) with an inline notice.
+- `/teams` and `/teams/:slug` (`TeamsPage`) let readers browse WikiProject teams, verified users join or leave teams (team leads require admin reassignment before leaving), team members/leads review `pending_team` edits using `<DiffViewer />` with **Team Agree & Forward to Admin** (`POST /api/revisions/:id/team-approve`) or **Return with Reason** (`POST /api/revisions/:id/team-reject`, blocking self-review with `403`), and contributors coordinate in each team's **Team Talk** tab (`GET/POST /api/discussions?teamSlug=...`, pinnable by admins or the team lead).
 - `/admin/review` lists `pending_admin` and `pending` revisions (`GET /api/revisions/pending`), highlights stage-1 peer endorsements with a **Team verified by `<username>`** badge, and renders an expandable `DiffViewer` comparing the live article against the proposed snapshot. Moderators choose **Approve and publish** (`POST /api/revisions/:id/approve`) or **Reject with reason** (`POST /api/revisions/:id/reject`), creating a `Notification` for the revision editor.
 - `/admin/users` provides five tabs: **Users** (list sanitized accounts with lock badge, revision counts, **Verify** via `PATCH /api/users/:id/verify`, **Unlock** via `PATCH /api/users/:id/unlock`, promote/demote role, and suspend/activate status), **Articles** (all active and archived entries with search, inline Editorial Team & Edit Policy governance via `PATCH /api/games/:slug/governance`, and Edit/Archive/Restore), **Teams** (create WikiProject teams and assign leads), **Archived articles** (restore or permanently delete archived entries), and **News** (publish or delete items shown in the Main Page **In the news** box).
 - `/admin/genres` provides inline genre creation, renaming, description updates, and deletion. Deleting a genre returns `409` if any game still references it.
@@ -214,7 +215,7 @@ Stores WikiProject editorial teams that curate assigned articles and run stage-1
 ### 3.6 Notifications, contributor profiles, Talk pages, and AI Navigator (`/notifications`, `/users/:username`, `/community`, `/games/:slug/talk`)
 - `/notifications` displays the latest 30 moderation, team review, membership, and account alerts (`GET /api/notifications`) with links to affected articles and revision histories plus **Mark read** and **Mark all read** controls.
 - `/users/:username` displays a Fandom/Wikipedia contributor masthead (`username`, `role`, `bio`, `avatarUrl`, `isVerified`, join date, editorial team badges), four summary counters (`Articles created`, `Contributed articles`, `Approved edits`, `Forum posts`), an inline bio/avatar edit form (`PUT /api/users/me`) for the signed-in owner, and two tabs: **Contributed articles** (every unique non-archived game created or edited via approved revisions with `Creator` vs `Contributor` badges) and **Edit history**.
-- `/community` (**Community Portal**) provides **General Forum** (`?scope=community`) and **All Article Talk** (`/discussions` with article links and keyword search) tabs, while `/games/:slug/talk` (**Talk** tab next to **Article**) hosts article-specific threads. Verified users start topics, post replies, pin threads (admins), or delete their own threads.
+- `/community` (**Community Portal**) provides **General Forum** (`?scope=community`) and **All Article Talk** (`?scope=articles` with article links and keyword search) tabs, while `/games/:slug/talk` (**Talk** tab next to **Article**) hosts article-specific threads and `/teams/:slug` hosts **Team Talk**. All three spaces share `DiscussionBoard` with Wikipedia-style 1-line scope notice banners; verified users start topics, post replies, pin threads (admins globally, team leads in their Team Talk), or delete their own threads.
 - **Database-Only AI Navigation Assistant** (`AiNavigatorDrawer`, opened from the fixed bottom-right floating **Ask GameVault** launcher on every page or from the sidebar) sends questions to `POST /api/ai/ask`. The backend retrieves only non-archived `Game` and `Genre` records from MongoDB, optionally grounds Gemini (`GEMINI_API_KEY`, `GEMINI_MODEL`) strictly on those records with zero web browsing (`mode: "ai-grounded"`), and falls back cleanly to deterministic database search (`mode: "database-local"`) when no key is set or the upstream request fails.
 - The Main Page displays a Wikipedia **In the news** box (`GET /api/news`) alongside **From today's featured article**, seeded with 5 neutral gaming news items linked to catalog articles.
 
@@ -268,8 +269,8 @@ Stores WikiProject editorial teams that curate assigned articles and run stage-1
 | `GET` | `/api/news` | Public | Lists the latest 6 news items populated with `relatedGame` and `author`. |
 | `POST` | `/api/news` | Admin | Publishes a new item for the Main Page **In the news** box. |
 | `DELETE` | `/api/news/:id` | Admin | Deletes a news item by ID. |
-| `GET` | `/api/discussions` | Public | Lists discussions filtered by `?articleSlug=`, `?scope=community`, `?scope=articles`, or recent 50, sorted pinned first then newest. |
-| `POST` | `/api/discussions` | Verified User, Admin | Creates a new Community Portal or article Talk thread. |
+| `GET` | `/api/discussions` | Public | Lists discussions filtered by `?articleSlug=`, `?teamSlug=`, `?scope=community`, `?scope=articles`, or recent 50, sorted pinned first then newest. |
+| `POST` | `/api/discussions` | Verified User, Admin | Creates a Community Portal, Team Talk (`teamSlug`), or Article Talk (`articleSlug`) thread (`400` if both slugs are sent). |
 | `POST` | `/api/discussions/:id/replies` | Verified User, Admin | Appends a reply to an existing discussion thread. |
-| `PATCH` | `/api/discussions/:id/pin` | Admin | Toggles a discussion thread's `pinned` state. |
+| `PATCH` | `/api/discussions/:id/pin` | Admin, Team Lead (own team) | Toggles a discussion thread's `pinned` state (team leads may pin inside their own Team Talk). |
 | `DELETE` | `/api/discussions/:id` | Author, Admin | Deletes a discussion thread (`403` for other users). |

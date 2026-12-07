@@ -23,7 +23,7 @@ GameVault supports these encyclopedia and moderation workflows:
 - **Catalog search, filtering, and sorting:** Visitors filter games by title or developer keyword, filter by genre or credit, and sort by release year or title.
 - **Evolution timeline:** The `/?view=timeline` toggle arranges matching games chronologically by decade with cover thumbnails and a **History & evolution** callout when a genre is selected.
 - **Database-only AI Navigation Assistant:** The fixed bottom-right **Ask GameVault** floating launcher opens a closed-book assistant (`POST /api/ai/ask`) grounded exclusively in GameVault's MongoDB records (via optional Gemini API or deterministic local fallback with zero web browsing).
-- **Wikipedia In the news and Talk / Community Portal:** The Main Page pairs featured articles with **In the news** (`/api/news`, managed by admins), while `/community` offers **General Forum** and **All Article Talk** (with article links and keyword search) alongside per-article **Talk** tabs (`/games/:slug/talk`).
+- **Wikipedia In the news and 3-level Talk / Community Portal:** The Main Page pairs featured articles with **In the news** (`/api/news`, managed by admins), while discussions follow a clear 3-level hierarchy with Wikipedia-style scope notice banners: **General Forum** and **All Article Talk** at `/community`, WikiProject **Team Talk** tabs inside `/teams/:slug` (pinnable by team leads and admins), and per-article **Talk** tabs at `/games/:slug/talk`.
 - **VisualEditor toolbar, cover upload modal, compact selectors, and collapsible sidebar:** The article editor provides a Wikipedia VisualEditor-style toolbar (Undo/Redo, Heading, Text style + `Ctrl+B`/`Ctrl+I`, searchable `[[Wiki Link]]` picker, List, Insert), a **Choose / Edit Cover Image** modal (drag-and-drop/browse JPEG/PNG upload up to 2 MB via `/api/uploads/cover` or URL), compact single-box chip selectors (`TagSelectBox`) for Platforms and Modes, and a collapsible `≡` sidebar toggle next to the wordmark.
 - **Spoiler warning tags, sticky outline, and accessibility:** Articles with `hasSpoilers` or plot/lore sections display crisp Wikipedia **Spoiler Warning** tags with zero blur, a sticky **Contents** sidebar tracking `##` and `###` sections, an **Appearance** dropdown (theme, text size, width), and **English / Tiếng Việt** UI chrome switching.
 - **Cover art and captioned figures:** Articles display verified infobox cover art with a text-plate fallback and render inline Markdown images in bordered Wikipedia figure frames.
@@ -86,6 +86,7 @@ GameVault/
         ├── components/
         │   ├── AiNavigatorDrawer.jsx
         │   ├── DiffViewer.jsx
+        │   ├── DiscussionBoard.jsx
         │   ├── Navbar.jsx
         │   ├── TagSelectBox.jsx
         │   ├── WikiMarkdown.jsx
@@ -153,7 +154,7 @@ npm run build
 
 ## Seeded demo accounts
 
-Running `npm run seed` populates 2 editorial teams, 9 genres, 18 games, 19 approved revisions, 2 pending revisions (1 `pending_team` on Hades and 1 `pending_admin` on Celeste), 5 news items, 3 discussions, and 3 demo accounts:
+Running `npm run seed` populates 2 editorial teams, 9 genres, 18 games, 19 approved revisions, 2 pending revisions (1 `pending_team` on Hades and 1 `pending_admin` on Celeste), 5 news items, 5 discussions (1 Community Portal, 2 Article Talk, 2 Team Talk), and 3 demo accounts:
 
 | Role | Email | Password |
 | :--- | :--- | :--- |
