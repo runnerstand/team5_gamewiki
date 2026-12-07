@@ -26,6 +26,12 @@ const discussionSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
+    team: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Team',
+      default: null,
+      index: true,
+    },
     author: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

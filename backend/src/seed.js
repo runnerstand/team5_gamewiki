@@ -988,6 +988,36 @@ An optional Assist Mode allows players to adjust game speed, stamina limits, air
         },
       ],
     },
+    {
+      article: null,
+      team: teamsBySlug['team-soulslike-rpg']._id,
+      author: usersByName.archivist._id,
+      title: 'Standardizing Soulslike & RPG gameplay and engine infobox entries',
+      body: 'To keep our RPG and action-adventure coverage consistent, please list proprietary engine names plainly in the infobox (for example, FromSoftware proprietary engine or REDengine 3) and summarize core combat loops under ## Gameplay before linking related titles with [[Article Title]].',
+      pinned: true,
+      replies: [
+        {
+          author: usersByName.player1._id,
+          body: 'Makes sense. I will double-check the Dark Souls, Sekiro, and Elden Ring infoboxes to make sure platform lists and engine labels match this convention.',
+          createdAt: new Date('2024-07-10T11:20:00Z'),
+        },
+      ],
+    },
+    {
+      article: null,
+      team: teamsBySlug['team-indie-classics']._id,
+      author: usersByName.curator2._id,
+      title: 'Coordinating pending indie revisions and spoiler heading structure',
+      body: 'We currently have pending revisions queued for [[Hades]] and [[Celeste]]. When reviewing indie entries, please verify that late-game mechanics and plot twists stay under ## Setting and plot with consistent ### subsection headings so the lead summary remains spoiler-free.',
+      pinned: true,
+      replies: [
+        {
+          author: usersByName.player1._id,
+          body: 'Thanks for the checklist. I kept the Hades Duo Boon note and Celeste Assist Mode additions inside the gameplay and reception context without adding plot spoilers to the summary.',
+          createdAt: new Date('2024-07-12T16:05:00Z'),
+        },
+      ],
+    },
   ]);
 
   console.log(
