@@ -2567,6 +2567,16 @@ html[data-sidebar='collapsed'] .mw-sidebar,
   font-variant-numeric: tabular-nums;
 }
 
+.mw-talk-scope-banner {
+  background-color: var(--mw-bg-page);
+  border: 1px solid var(--mw-border-light);
+  border-left: 4px solid var(--mw-border);
+  padding: 0.55rem 0.85rem;
+  margin-bottom: 1rem;
+  font-size: 0.86rem;
+  color: var(--mw-text-muted);
+}
+
 .mw-talk-search-bar {
   background-color: var(--mw-bg-page);
   border: 1px solid var(--mw-border-light);

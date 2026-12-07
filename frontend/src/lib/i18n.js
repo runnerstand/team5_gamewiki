@@ -169,6 +169,16 @@ export const TRANSLATIONS = {
     toolbarInsert: 'Insert',
     generalForumTab: 'General Forum',
     allArticleTalkTab: 'All Article Talk',
+    teamOverviewTab: 'Overview & Review',
+    teamTalkTab: 'Team Talk',
+    articleTalkScopeNotice:
+      'This is the talk page for discussing improvements to the {title} article, not a general chat forum.',
+    communityScopeNotice:
+      'Community Portal for GameVault announcements, encyclopedia style guidelines, and general gaming discussion.',
+    allArticleTalkScopeNotice:
+      'Recent discussion threads across individual encyclopedia articles. Open any article Talk tab to start an article-specific topic.',
+    teamTalkScopeNotice:
+      'WikiProject coordination talk for {team} members and contributors working on assigned articles.',
     contributedArticlesTab: 'Contributed articles',
     editHistoryTab: 'Edit history',
     contributorsLabel: 'Contributors',
@@ -343,6 +353,16 @@ export const TRANSLATIONS = {
     toolbarInsert: 'Chèn',
     generalForumTab: 'Diễn đàn chung',
     allArticleTalkTab: 'Thảo luận bài viết',
+    teamOverviewTab: 'Tổng quan & Duyệt bài',
+    teamTalkTab: 'Thảo luận nhóm',
+    articleTalkScopeNotice:
+      'Đây là trang thảo luận nhằm cải thiện nội dung bài viết {title}, không phải diễn đàn trò chuyện chung.',
+    communityScopeNotice:
+      'Cổng cộng đồng dành cho thông báo GameVault, quy chuẩn biên tập và thảo luận trò chơi chung.',
+    allArticleTalkScopeNotice:
+      'Các chủ đề thảo luận gần đây trên từng bài viết bách khoa. Mở tab Thảo luận của một bài viết để tạo chủ đề riêng.',
+    teamTalkScopeNotice:
+      'Thảo luận điều phối WikiProject cho thành viên {team} và cộng tác viên biên tập các bài viết được giao.',
     contributedArticlesTab: 'Bài viết đã đóng góp',
     editHistoryTab: 'Lịch sử sửa đổi',
     contributorsLabel: 'Người đóng góp',

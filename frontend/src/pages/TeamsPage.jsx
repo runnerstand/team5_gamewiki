@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import DiffViewer from '../components/DiffViewer.jsx';
+import DiscussionBoard, { sortDiscussions } from '../components/DiscussionBoard.jsx';
 import WikiSidebar from '../components/WikiSidebar.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { usePreferences } from '../context/PreferencesContext.jsx';
 import { apiFetch } from '../lib/api.js';
 
 const POLICY_META = {
@@ -213,7 +215,10 @@ function TeamsIndexView({ games, genres }) {
 
 function TeamDetailView({ slug, games, genres }) {
   const { user } = useAuth();
+  const { t } = usePreferences();
   const [data, setData] = useState(null);
+  const [teamThreads, setTeamThreads] = useState([]);
+  const [activeTab, setActiveTab] = useState('overview');
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState('');
@@ -223,52 +228,74 @@ function TeamDetailView({ slug, games, genres }) {
   const [reasons, setReasons] = useState({});
   const [busyKey, setBusyKey] = useState('');
 
-  const loadTeam = useCallback(async () => {
-    setLoading(true);
-    setNotFound(false);
-    setError('');
-    try {
-      const loaded = await apiFetch(`/teams/${encodeURIComponent(slug)}`);
-      const pendingList = Array.isArray(loaded.pendingRevisions) ? loaded.pendingRevisions : [];
-      const activeIds = new Set(pendingList.map((item) => item._id));
-      setData(loaded);
-      setExpandedIds((prev) => {
-        const next = {};
-        for (const id of Object.keys(prev)) {
-          if (activeIds.has(id) && prev[id]) {
-            next[id] = true;
+  const loadTeam = useCallback(
+    async (signal) => {
+      setLoading(true);
+      setNotFound(false);
+      setError('');
+      try {
+        const fetchOptions = signal ? { signal } : {};
+        const [loaded, discussionList] = await Promise.all([
+          apiFetch(`/teams/${encodeURIComponent(slug)}`, fetchOptions),
+          apiFetch(`/discussions?teamSlug=${encodeURIComponent(slug)}`, fetchOptions),
+        ]);
+        if (signal?.aborted) {
+          return;
+        }
+        const pendingList = Array.isArray(loaded.pendingRevisions) ? loaded.pendingRevisions : [];
+        const activeIds = new Set(pendingList.map((item) => item._id));
+        setData(loaded);
+        setTeamThreads(sortDiscussions(Array.isArray(discussionList) ? discussionList : []));
+        setExpandedIds((prev) => {
+          const next = {};
+          for (const id of Object.keys(prev)) {
+            if (activeIds.has(id) && prev[id]) {
+              next[id] = true;
+            }
           }
-        }
-        if (Object.keys(next).length === 0 && pendingList.length > 0) {
-          next[pendingList[0]._id] = true;
-        }
-        return next;
-      });
-      setReasons((prev) => {
-        const next = {};
-        for (const id of Object.keys(prev)) {
-          if (activeIds.has(id)) {
-            next[id] = prev[id];
+          if (Object.keys(next).length === 0 && pendingList.length > 0) {
+            next[pendingList[0]._id] = true;
           }
+          return next;
+        });
+        setReasons((prev) => {
+          const next = {};
+          for (const id of Object.keys(prev)) {
+            if (activeIds.has(id)) {
+              next[id] = prev[id];
+            }
+          }
+          return next;
+        });
+      } catch (err) {
+        if (signal?.aborted || err.name === 'AbortError') {
+          return;
         }
-        return next;
-      });
-    } catch (err) {
-      setData(null);
-      if (err.status === 404) {
-        setNotFound(true);
-      } else {
-        setError(err.message);
+        setData(null);
+        setTeamThreads([]);
+        if (err.status === 404) {
+          setNotFound(true);
+        } else {
+          setError(err.message);
+        }
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [slug]);
+    },
+    [slug]
+  );
 
   useEffect(() => {
+    const controller = new AbortController();
+    setActiveTab('overview');
     setActionError('');
     setNotice('');
-    loadTeam();
+    loadTeam(controller.signal);
+    return () => {
+      controller.abort();
+    };
   }, [loadTeam]);
 
   useEffect(() => {
@@ -531,7 +558,30 @@ function TeamDetailView({ slug, games, genres }) {
           </div>
         </section>
 
-        <section aria-labelledby="team-articles-heading">
+        <div className="mw-admin-tabs" role="tablist" aria-label="Team sections">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'overview'}
+            className={activeTab === 'overview' ? 'mw-button mw-button-active' : 'mw-button'}
+            onClick={() => setActiveTab('overview')}
+          >
+            {t('teamOverviewTab')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'talk'}
+            className={activeTab === 'talk' ? 'mw-button mw-button-active' : 'mw-button'}
+            onClick={() => setActiveTab('talk')}
+          >
+            {`${t('teamTalkTab')} (${teamThreads.length})`}
+          </button>
+        </div>
+
+        {activeTab === 'overview' ? (
+          <>
+            <section aria-labelledby="team-articles-heading">
           <h2 id="team-articles-heading" className="mw-section-heading">
             Assigned articles ({articles.length})
           </h2>
@@ -680,6 +730,21 @@ function TeamDetailView({ slug, games, genres }) {
               </div>
             )}
           </section>
+        )}
+          </>
+        ) : (
+          <>
+            <div className="mw-talk-scope-banner" role="note">
+              {t('teamTalkScopeNotice', { team: team.name })}
+            </div>
+            <DiscussionBoard
+              resetKey={`team:${team.slug}`}
+              threads={teamThreads}
+              onThreadsChange={setTeamThreads}
+              createPayload={{ teamSlug: team.slug }}
+              canPin={Boolean(user && (user.role === 'admin' || isLead))}
+            />
+          </>
         )}
       </main>
     </div>
