@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import CoverImageModal, { isValidCoverUrl } from '../components/CoverImageModal.jsx';
+import EditConflictBox from '../components/EditConflictBox.jsx';
 import TagSelectBox from '../components/TagSelectBox.jsx';
+import VisualEditorToolbar from '../components/VisualEditorToolbar.jsx';
 import WikiMarkdown from '../components/WikiMarkdown.jsx';
 import WikiSidebar from '../components/WikiSidebar.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { usePreferences } from '../context/PreferencesContext.jsx';
-import { apiFetch, resolveMediaUrl } from '../lib/api.js';
+import { apiFetch } from '../lib/api.js';
 
 const STANDARD_PLATFORMS = [
   'PC',
@@ -29,9 +32,6 @@ const STANDARD_MODES = [
   'MMO',
 ];
 
-const LOCAL_UPLOAD_RE = /^\/uploads\/[a-zA-Z0-9_-]+\.(?:jpg|png)$/;
-const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
-const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png'];
 const HISTORY_LIMIT = 60;
 
 const EMPTY_FORM = {
@@ -53,23 +53,6 @@ const EMPTY_FORM = {
   content: '',
   editSummary: '',
 };
-
-function isValidHttpUrl(value) {
-  const trimmed = String(value || '').trim();
-  if (!trimmed) return false;
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
-
-function isValidCoverUrl(value) {
-  const trimmed = String(value || '').trim();
-  if (!trimmed) return false;
-  return isValidHttpUrl(trimmed) || LOCAL_UPLOAD_RE.test(trimmed);
-}
 
 function normalizeTagList(rawItems, standardOptions) {
   const standardLookup = new Map(standardOptions.map((item) => [item.toLowerCase(), item]));
@@ -174,27 +157,13 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [conflict, setConflict] = useState(null);
-  const [cardPreviewFailed, setCardPreviewFailed] = useState(false);
-
-  const [coverModalOpen, setCoverModalOpen] = useState(false);
-  const [draftCoverUrl, setDraftCoverUrl] = useState('');
-  const [draftCoverCaption, setDraftCoverCaption] = useState('');
-  const [coverUploading, setCoverUploading] = useState(false);
-  const [coverUploadError, setCoverUploadError] = useState('');
-  const [coverDragActive, setCoverDragActive] = useState(false);
-  const [modalPreviewFailed, setModalPreviewFailed] = useState(false);
 
   const [undoStack, setUndoStack] = useState([]);
   const [redoStack, setRedoStack] = useState([]);
-  const [openMenu, setOpenMenu] = useState('');
-  const [linkQuery, setLinkQuery] = useState('');
 
   const contentTextareaRef = useRef(null);
   const pendingSelectionRef = useRef(null);
-  const savedSelectionRef = useRef({ start: 0, end: 0 });
-  const toolbarRef = useRef(null);
-  const fileInputRef = useRef(null);
-  const linkSearchInputRef = useRef(null);
+  const savedSelectionRef = useRef(null);
 
   useEffect(() => {
     document.title = isEdit
@@ -217,60 +186,6 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
   }, [form.content]);
 
   useEffect(() => {
-    setCardPreviewFailed(false);
-  }, [form.coverImage]);
-
-  useEffect(() => {
-    setModalPreviewFailed(false);
-  }, [draftCoverUrl]);
-
-  useEffect(() => {
-    if (!openMenu) {
-      return undefined;
-    }
-
-    if (openMenu === 'link') {
-      linkSearchInputRef.current?.focus();
-    }
-
-    function handlePointerDown(event) {
-      if (toolbarRef.current && !toolbarRef.current.contains(event.target)) {
-        setOpenMenu('');
-      }
-    }
-
-    function handleKeyDown(event) {
-      if (event.key === 'Escape') {
-        setOpenMenu('');
-      }
-    }
-
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [openMenu]);
-
-  useEffect(() => {
-    if (!coverModalOpen) {
-      return undefined;
-    }
-
-    function handleKeyDown(event) {
-      if (event.key === 'Escape') {
-        setCoverModalOpen(false);
-      }
-    }
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [coverModalOpen]);
-
-  useEffect(() => {
     if (authLoading || !user) {
       return;
     }
@@ -285,7 +200,6 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
     setBaseVersion(1);
     setUndoStack([]);
     setRedoStack([]);
-    setOpenMenu('');
 
     const requests = [apiFetch('/genres')];
     if (isEdit) {
@@ -388,7 +302,6 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
     const cursorStart = start + fullBefore.length;
     const cursorEnd = cursorStart + inner.length;
 
-    setOpenMenu('');
     commitContentChange(nextValue, { start: cursorStart, end: cursorEnd });
   }
 
@@ -422,7 +335,6 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
     }
 
     const nextValue = currentValue.slice(0, lineStart) + nextBlock + currentValue.slice(lineEnd);
-    setOpenMenu('');
     commitContentChange(nextValue, { start: cursorStart, end: cursorEnd });
   }
 
@@ -459,7 +371,6 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
     }
 
     const nextValue = currentValue.slice(0, lineStart) + nextBlock + currentValue.slice(lineEnd);
-    setOpenMenu('');
     commitContentChange(nextValue, { start: cursorStart, end: cursorEnd });
   }
 
@@ -478,20 +389,13 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
     const targetSlice = currentValue.slice(rangeStart, rangeEnd);
     const cleaned = stripInlineMarkdown(targetSlice);
     const nextValue = currentValue.slice(0, rangeStart) + cleaned + currentValue.slice(rangeEnd);
-    setOpenMenu('');
     commitContentChange(nextValue, { start: rangeStart, end: rangeStart + cleaned.length });
   }
 
-  function handleToggleLinkPopover() {
-    if (openMenu === 'link') {
-      setOpenMenu('');
-      return;
-    }
+  function handlePrepareLinkPicker() {
     const bounds = getSelectionBounds();
     savedSelectionRef.current = bounds;
-    const selectedText = form.content.slice(bounds.start, bounds.end).trim();
-    setLinkQuery(selectedText);
-    setOpenMenu('link');
+    return form.content.slice(bounds.start, bounds.end).trim();
   }
 
   function handleInsertWikiLink(targetTitle) {
@@ -500,7 +404,8 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
       return;
     }
     const currentValue = form.content;
-    const { start, end } = savedSelectionRef.current;
+    const { start, end } = savedSelectionRef.current || getSelectionBounds();
+    savedSelectionRef.current = null;
     const selected = currentValue.slice(start, end);
     const trimmedSelected = selected.trim();
     const insertion =
@@ -510,8 +415,6 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
 
     const nextValue = currentValue.slice(0, start) + insertion + currentValue.slice(end);
     const cursorEnd = start + insertion.length;
-    setOpenMenu('');
-    setLinkQuery('');
     commitContentChange(nextValue, { start: cursorEnd, end: cursorEnd });
   }
 
@@ -529,96 +432,11 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
     }
   }
 
-  function openCoverModal() {
-    setDraftCoverUrl(form.coverImage);
-    setDraftCoverCaption(form.coverCaption);
-    setCoverUploadError('');
-    setCoverDragActive(false);
-    setModalPreviewFailed(false);
-    setCoverModalOpen(true);
-  }
-
-  function closeCoverModal() {
-    if (coverUploading) {
-      return;
-    }
-    setCoverModalOpen(false);
-    setCoverDragActive(false);
-  }
-
-  async function handleCoverFileUpload(file) {
-    if (!file) {
-      return;
-    }
-    const lowerName = String(file.name || '').toLowerCase();
-    const hasAllowedExt =
-      lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg') || lowerName.endsWith('.png');
-    if (!ALLOWED_MIME_TYPES.includes(file.type) && !(file.type === '' && hasAllowedExt)) {
-      setCoverUploadError('Only JPEG (.jpg) and PNG (.png) images are allowed.');
-      return;
-    }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setCoverUploadError('Cover image must be 2 MB or smaller.');
-      return;
-    }
-
-    setCoverUploadError('');
-    setCoverUploading(true);
-    try {
-      const formData = new FormData();
-      formData.append('cover', file);
-      const data = await apiFetch('/uploads/cover', {
-        method: 'POST',
-        body: formData,
-      });
-      setDraftCoverUrl(data.url || '');
-      setModalPreviewFailed(false);
-    } catch (err) {
-      setCoverUploadError(err.message);
-    } finally {
-      setCoverUploading(false);
-    }
-  }
-
-  function handleCoverFileInputChange(event) {
-    const picked = event.target.files?.[0];
-    event.target.value = '';
-    handleCoverFileUpload(picked);
-  }
-
-  function handleCoverDrop(event) {
-    event.preventDefault();
-    setCoverDragActive(false);
-    const dropped = event.dataTransfer?.files?.[0];
-    handleCoverFileUpload(dropped);
-  }
-
-  function handleApplyCoverModal() {
-    const trimmedUrl = draftCoverUrl.trim();
-    const trimmedCaption = draftCoverCaption.trim();
-    if (trimmedUrl && !isValidCoverUrl(trimmedUrl)) {
-      setCoverUploadError(
-        'Enter an uploaded image path (/uploads/...) or a valid http:// or https:// URL.'
-      );
-      return;
-    }
-    if (trimmedCaption.length > 200) {
-      setCoverUploadError('Cover caption must be at most 200 characters.');
-      return;
-    }
+  function handleChangeCover({ coverImage, coverCaption }) {
     setForm((prev) => ({
       ...prev,
-      coverImage: trimmedUrl,
-      coverCaption: trimmedCaption,
-    }));
-    setCoverModalOpen(false);
-  }
-
-  function handleRemoveCover() {
-    setForm((prev) => ({
-      ...prev,
-      coverImage: '',
-      coverCaption: '',
+      coverImage,
+      coverCaption,
     }));
   }
 
@@ -761,25 +579,6 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
     );
   }
 
-  const trimmedCoverImage = form.coverImage.trim();
-  const hasValidCoverUrl = isValidCoverUrl(trimmedCoverImage);
-  const resolvedCardCover = hasValidCoverUrl ? resolveMediaUrl(trimmedCoverImage) : '';
-
-  const trimmedDraftUrl = draftCoverUrl.trim();
-  const hasValidDraftCover = isValidCoverUrl(trimmedDraftUrl);
-  const resolvedModalCover = hasValidDraftCover ? resolveMediaUrl(trimmedDraftUrl) : '';
-
-  const normalizedLinkNeedle = linkQuery.trim().toLowerCase();
-  const matchedLinkGames = (Array.isArray(games) ? games : [])
-    .filter((entry) => {
-      if (!normalizedLinkNeedle) return true;
-      return String(entry.title || '').toLowerCase().includes(normalizedLinkNeedle);
-    })
-    .slice(0, 8);
-  const hasExactLinkMatch = matchedLinkGames.some(
-    (entry) => String(entry.title || '').toLowerCase() === normalizedLinkNeedle
-  );
-
   return (
     <div className="mw-frame">
       <WikiSidebar games={games} genres={genres} activeGenre="all" />
@@ -819,65 +618,12 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
           </div>
         ) : (
           <>
-            {conflict && (
-              <section className="mw-message-box mw-warning-box" role="alert">
-                <h2 className="mw-conflict-heading">
-                  {conflict.reapplied
-                    ? `Base version updated to v${conflict.serverVersion}: merge and save below`
-                    : `Edit conflict (server is at version ${conflict.serverVersion})`}
-                </h2>
-                <p>
-                  Someone else saved a newer revision while you were editing. Compare your unsaved
-                  text with the latest server copy before saving.
-                </p>
-                <div className="mw-conflict-grid">
-                  <div className="mw-conflict-pane">
-                    <h3>Latest saved version on server (v{conflict.serverVersion})</h3>
-                    <p className="mw-conflict-meta">
-                      Title: {conflict.serverGame.title} &middot; Developer:{' '}
-                      {conflict.serverGame.developer} &middot; Genre:{' '}
-                      {conflict.serverGame.genre?.name} &middot; Year:{' '}
-                      {conflict.serverGame.releaseYear}
-                    </p>
-                    <p className="mw-conflict-meta">Summary: {conflict.serverGame.summary}</p>
-                    <textarea
-                      readOnly
-                      rows={10}
-                      className="mw-conflict-textarea"
-                      value={conflict.serverGame.content}
-                    />
-                  </div>
-                  <div className="mw-conflict-pane">
-                    <h3>Your unsaved text</h3>
-                    <p className="mw-conflict-meta">
-                      Title: {form.title} &middot; Developer: {form.developer} &middot; Year:{' '}
-                      {form.releaseYear}
-                    </p>
-                    <p className="mw-conflict-meta">Summary: {form.summary}</p>
-                    <textarea
-                      readOnly
-                      rows={10}
-                      className="mw-conflict-textarea"
-                      value={form.content}
-                    />
-                  </div>
-                </div>
-                <div className="mw-form-actions">
-                  {!conflict.reapplied && (
-                    <button
-                      type="button"
-                      className="mw-button mw-button-primary"
-                      onClick={handleReloadLatestVersion}
-                    >
-                      Reload latest version and re-apply
-                    </button>
-                  )}
-                  <button type="button" className="mw-button" onClick={handleLoadServerCopy}>
-                    Discard my edits and load server copy
-                  </button>
-                </div>
-              </section>
-            )}
+            <EditConflictBox
+              conflict={conflict}
+              form={form}
+              onReloadLatest={handleReloadLatestVersion}
+              onLoadServerCopy={handleLoadServerCopy}
+            />
 
             {notice && (
               <div className="mw-message-box mw-notice-box" role="status">
@@ -1023,46 +769,12 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
                   />
                 </div>
 
-                <div className="mw-cover-field-card">
-                  <div className="mw-cover-field-thumb">
-                    {resolvedCardCover && !cardPreviewFailed ? (
-                      <img
-                        src={resolvedCardCover}
-                        alt={form.coverCaption.trim() || form.title.trim() || 'Cover image'}
-                        onError={() => setCardPreviewFailed(true)}
-                      />
-                    ) : (
-                      <span className="mw-cover-field-placeholder">No cover</span>
-                    )}
-                  </div>
-                  <div className="mw-cover-field-info">
-                    <span className="mw-control-label">Cover image</span>
-                    <p className="mw-cover-field-caption">
-                      {trimmedCoverImage
-                        ? form.coverCaption.trim() || 'Cover image attached (no caption set).'
-                        : 'Upload a .jpg/.png image or paste an image URL for the article infobox.'}
-                    </p>
-                    {cardPreviewFailed && trimmedCoverImage && (
-                      <p className="mw-cover-preview-error">
-                        Could not load cover preview from the current image URL.
-                      </p>
-                    )}
-                    <div className="mw-inline-actions">
-                      <button type="button" className="mw-button" onClick={openCoverModal}>
-                        {t('chooseCoverImage')}
-                      </button>
-                      {(trimmedCoverImage || form.coverCaption.trim()) && (
-                        <button
-                          type="button"
-                          className="mw-button mw-button-danger"
-                          onClick={handleRemoveCover}
-                        >
-                          Remove
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
+                <CoverImageModal
+                  coverImage={form.coverImage}
+                  coverCaption={form.coverCaption}
+                  articleTitle={form.title}
+                  onChangeCover={handleChangeCover}
+                />
 
                 <div className="mw-form-field">
                   <label htmlFor="ed-summary">Lead summary * (max 500 characters)</label>
@@ -1113,294 +825,20 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
                   </div>
                 ) : (
                   <>
-                    <div
-                      className="mw-ve-toolbar"
-                      role="toolbar"
-                      aria-label="Article formatting toolbar"
-                      ref={toolbarRef}
-                    >
-                      <div className="mw-ve-group">
-                        <button
-                          type="button"
-                          className="mw-ve-btn"
-                          onClick={handleUndo}
-                          disabled={undoStack.length === 0}
-                          title={t('toolbarUndo')}
-                          aria-label={t('toolbarUndo')}
-                        >
-                          &#8630; {t('toolbarUndo')}
-                        </button>
-                        <button
-                          type="button"
-                          className="mw-ve-btn"
-                          onClick={handleRedo}
-                          disabled={redoStack.length === 0}
-                          title={t('toolbarRedo')}
-                          aria-label={t('toolbarRedo')}
-                        >
-                          &#8631; {t('toolbarRedo')}
-                        </button>
-                      </div>
-
-                      <div className="mw-ve-group">
-                        <div className="mw-ve-dropdown-wrap">
-                          <button
-                            type="button"
-                            className={
-                              openMenu === 'heading' ? 'mw-ve-btn mw-ve-btn-active' : 'mw-ve-btn'
-                            }
-                            aria-expanded={openMenu === 'heading'}
-                            aria-haspopup="menu"
-                            onClick={() =>
-                              setOpenMenu((prev) => (prev === 'heading' ? '' : 'heading'))
-                            }
-                          >
-                            {t('toolbarHeading')} &#9662;
-                          </button>
-                          {openMenu === 'heading' && (
-                            <div className="mw-ve-menu" role="menu">
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="mw-ve-menu-item"
-                                onClick={() => applyHeading(0)}
-                              >
-                                Paragraph
-                              </button>
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="mw-ve-menu-item mw-ve-menu-h2"
-                                onClick={() => applyHeading(2)}
-                              >
-                                ## Section
-                              </button>
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="mw-ve-menu-item mw-ve-menu-h3"
-                                onClick={() => applyHeading(3)}
-                              >
-                                ### Subsection
-                              </button>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="mw-ve-dropdown-wrap">
-                          <button
-                            type="button"
-                            className={
-                              openMenu === 'style' ? 'mw-ve-btn mw-ve-btn-active' : 'mw-ve-btn'
-                            }
-                            aria-expanded={openMenu === 'style'}
-                            aria-haspopup="menu"
-                            aria-label={t('toolbarTextStyle')}
-                            onClick={() =>
-                              setOpenMenu((prev) => (prev === 'style' ? '' : 'style'))
-                            }
-                          >
-                            <strong>A</strong> &#9662;
-                          </button>
-                          {openMenu === 'style' && (
-                            <div className="mw-ve-menu" role="menu">
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="mw-ve-menu-item"
-                                onClick={() => insertMarkdownSyntax('**', '**', 'bold text')}
-                              >
-                                <span>
-                                  <strong>Bold</strong>
-                                </span>
-                                <kbd className="mw-ve-kbd">Ctrl+B</kbd>
-                              </button>
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="mw-ve-menu-item"
-                                onClick={() => insertMarkdownSyntax('*', '*', 'italic text')}
-                              >
-                                <span>
-                                  <em>Italic</em>
-                                </span>
-                                <kbd className="mw-ve-kbd">Ctrl+I</kbd>
-                              </button>
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="mw-ve-menu-item"
-                                onClick={() => insertMarkdownSyntax('~~', '~~', 'strikethrough')}
-                              >
-                                <span>
-                                  <s>Strikethrough</s>
-                                </span>
-                              </button>
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="mw-ve-menu-item"
-                                onClick={() => insertMarkdownSyntax('`', '`', 'code')}
-                              >
-                                <span>
-                                  <code>Code</code>
-                                </span>
-                              </button>
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="mw-ve-menu-item mw-ve-menu-divider"
-                                onClick={handleClearFormatting}
-                              >
-                                Clear formatting
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="mw-ve-group">
-                        <div className="mw-ve-dropdown-wrap">
-                          <button
-                            type="button"
-                            className={
-                              openMenu === 'link' ? 'mw-ve-btn mw-ve-btn-active' : 'mw-ve-btn'
-                            }
-                            aria-expanded={openMenu === 'link'}
-                            aria-haspopup="dialog"
-                            onClick={handleToggleLinkPopover}
-                          >
-                            [[{t('toolbarWikiLink')}]]
-                          </button>
-                          {openMenu === 'link' && (
-                            <div
-                              className="mw-ve-link-popover"
-                              role="dialog"
-                              aria-label="Insert wiki link"
-                            >
-                              <input
-                                ref={linkSearchInputRef}
-                                type="search"
-                                className="mw-ve-link-input"
-                                value={linkQuery}
-                                onChange={(event) => setLinkQuery(event.target.value)}
-                                onKeyDown={(event) => {
-                                  if (event.key === 'Enter') {
-                                    event.preventDefault();
-                                    if (linkQuery.trim()) {
-                                      handleInsertWikiLink(linkQuery.trim());
-                                    }
-                                  }
-                                }}
-                                placeholder="Search articles or type a title..."
-                                aria-label="Search articles to link"
-                              />
-                              <div className="mw-ve-link-list">
-                                {matchedLinkGames.map((entry) => (
-                                  <button
-                                    key={entry.slug}
-                                    type="button"
-                                    className="mw-ve-menu-item"
-                                    onClick={() => handleInsertWikiLink(entry.title)}
-                                  >
-                                    <span>{entry.title}</span>
-                                    <span className="mw-ve-link-meta">{entry.releaseYear}</span>
-                                  </button>
-                                ))}
-                                {matchedLinkGames.length === 0 && !linkQuery.trim() && (
-                                  <div className="mw-ve-link-empty">No articles available.</div>
-                                )}
-                                {linkQuery.trim() && !hasExactLinkMatch && (
-                                  <button
-                                    type="button"
-                                    className="mw-ve-menu-item mw-ve-menu-divider"
-                                    onClick={() => handleInsertWikiLink(linkQuery.trim())}
-                                  >
-                                    Insert [[{linkQuery.trim()}]]
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="mw-ve-dropdown-wrap">
-                          <button
-                            type="button"
-                            className={
-                              openMenu === 'list' ? 'mw-ve-btn mw-ve-btn-active' : 'mw-ve-btn'
-                            }
-                            aria-expanded={openMenu === 'list'}
-                            aria-haspopup="menu"
-                            onClick={() =>
-                              setOpenMenu((prev) => (prev === 'list' ? '' : 'list'))
-                            }
-                          >
-                            {t('toolbarList')} &#9662;
-                          </button>
-                          {openMenu === 'list' && (
-                            <div className="mw-ve-menu" role="menu">
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="mw-ve-menu-item"
-                                onClick={() => applyList('bullet')}
-                              >
-                                Bullet list
-                              </button>
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="mw-ve-menu-item"
-                                onClick={() => applyList('numbered')}
-                              >
-                                Numbered list
-                              </button>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="mw-ve-dropdown-wrap">
-                          <button
-                            type="button"
-                            className={
-                              openMenu === 'insert' ? 'mw-ve-btn mw-ve-btn-active' : 'mw-ve-btn'
-                            }
-                            aria-expanded={openMenu === 'insert'}
-                            aria-haspopup="menu"
-                            onClick={() =>
-                              setOpenMenu((prev) => (prev === 'insert' ? '' : 'insert'))
-                            }
-                          >
-                            {t('toolbarInsert')} &#9662;
-                          </button>
-                          {openMenu === 'insert' && (
-                            <div className="mw-ve-menu" role="menu">
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="mw-ve-menu-item"
-                                onClick={() =>
-                                  insertMarkdownSyntax('![', '](https://...)', 'Caption', true)
-                                }
-                              >
-                                Captioned image
-                              </button>
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="mw-ve-menu-item"
-                                onClick={() =>
-                                  insertMarkdownSyntax('## ', '', 'Plot and ending', true)
-                                }
-                              >
-                                Spoiler heading
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
+                    <VisualEditorToolbar
+                      games={games}
+                      canUndo={undoStack.length > 0}
+                      canRedo={redoStack.length > 0}
+                      onUndo={handleUndo}
+                      onRedo={handleRedo}
+                      onApplyHeading={applyHeading}
+                      onWrapInline={insertMarkdownSyntax}
+                      onClearFormatting={handleClearFormatting}
+                      onOpenLinkPicker={handlePrepareLinkPicker}
+                      onInsertWikiLink={handleInsertWikiLink}
+                      onApplyList={applyList}
+                      onInsertSnippet={insertMarkdownSyntax}
+                    />
 
                     <p className="mw-editor-hint">
                       Maintain a neutral, factual encyclopedic tone documenting gameplay systems,
@@ -1456,150 +894,6 @@ export default function ArticleEditorPage({ games = [], genres, onArticlesChange
                 </Link>
               </div>
             </form>
-
-            {coverModalOpen && (
-              <div
-                className="mw-modal-backdrop"
-                onClick={(event) => {
-                  if (event.target === event.currentTarget) {
-                    closeCoverModal();
-                  }
-                }}
-              >
-                <div
-                  className="mw-modal-dialog"
-                  role="dialog"
-                  aria-modal="true"
-                  aria-labelledby="mw-cover-modal-title"
-                >
-                  <div className="mw-modal-header">
-                    <h2 id="mw-cover-modal-title">{t('coverModalTitle')}</h2>
-                    <button
-                      type="button"
-                      className="mw-button"
-                      onClick={closeCoverModal}
-                      disabled={coverUploading}
-                      aria-label={t('closeLabel')}
-                    >
-                      {t('closeLabel')}
-                    </button>
-                  </div>
-
-                  <div className="mw-modal-body">
-                    <div
-                      className={
-                        coverDragActive
-                          ? 'mw-cover-dropzone mw-cover-dropzone-active'
-                          : 'mw-cover-dropzone'
-                      }
-                      onDragOver={(event) => {
-                        event.preventDefault();
-                        setCoverDragActive(true);
-                      }}
-                      onDragLeave={(event) => {
-                        event.preventDefault();
-                        setCoverDragActive(false);
-                      }}
-                      onDrop={handleCoverDrop}
-                    >
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/jpeg,image/png,.jpg,.jpeg,.png"
-                        className="mw-file-input-hidden"
-                        onChange={handleCoverFileInputChange}
-                        disabled={coverUploading}
-                      />
-                      <p className="mw-cover-dropzone-hint">
-                        {coverUploading ? 'Uploading image...' : t('dropCoverHint')}
-                      </p>
-                      <button
-                        type="button"
-                        className="mw-button"
-                        disabled={coverUploading}
-                        onClick={() => fileInputRef.current?.click()}
-                      >
-                        {coverUploading ? 'Uploading...' : t('browseImage')}
-                      </button>
-                    </div>
-
-                    {coverUploadError && (
-                      <div className="mw-message-box mw-error-box" role="alert">
-                        {coverUploadError}
-                      </div>
-                    )}
-
-                    <div className="mw-form-field">
-                      <label htmlFor="mw-modal-cover-url">{t('orPasteImageUrl')}</label>
-                      <input
-                        id="mw-modal-cover-url"
-                        type="text"
-                        value={draftCoverUrl}
-                        onChange={(event) => {
-                          setDraftCoverUrl(event.target.value);
-                          setCoverUploadError('');
-                        }}
-                        placeholder="https://... or /uploads/..."
-                        disabled={coverUploading}
-                      />
-                    </div>
-
-                    {hasValidDraftCover && (
-                      <div className="mw-cover-preview">
-                        {modalPreviewFailed ? (
-                          <p className="mw-cover-preview-error">
-                            Could not load cover image preview from that URL.
-                          </p>
-                        ) : (
-                          <figure className="mw-cover-preview-figure">
-                            <img
-                              src={resolvedModalCover}
-                              alt={draftCoverCaption.trim() || form.title.trim() || 'Cover preview'}
-                              onError={() => setModalPreviewFailed(true)}
-                            />
-                            {draftCoverCaption.trim() && (
-                              <figcaption>{draftCoverCaption.trim()}</figcaption>
-                            )}
-                          </figure>
-                        )}
-                      </div>
-                    )}
-
-                    <div className="mw-form-field">
-                      <label htmlFor="mw-modal-cover-caption">Cover caption</label>
-                      <input
-                        id="mw-modal-cover-caption"
-                        type="text"
-                        maxLength={200}
-                        value={draftCoverCaption}
-                        onChange={(event) => setDraftCoverCaption(event.target.value)}
-                        placeholder="e.g. North American cover art"
-                        disabled={coverUploading}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="mw-modal-footer">
-                    <button
-                      type="button"
-                      className="mw-button mw-button-primary"
-                      onClick={handleApplyCoverModal}
-                      disabled={coverUploading}
-                    >
-                      {t('applyAndClose')}
-                    </button>
-                    <button
-                      type="button"
-                      className="mw-button"
-                      onClick={closeCoverModal}
-                      disabled={coverUploading}
-                    >
-                      {t('cancelLabel')}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
           </>
         )}
       </main>
