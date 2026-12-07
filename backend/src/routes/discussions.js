@@ -3,7 +3,7 @@ import { body, param } from 'express-validator';
 import Discussion from '../models/Discussion.js';
 import Game from '../models/Game.js';
 import Team from '../models/Team.js';
-import { requireAuth, requireVerified } from '../middleware/auth.js';
+import { optionalAuth, requireAuth, requireVerified } from '../middleware/auth.js';
 import { handleValidation } from '../middleware/validate.js';
 
 const router = express.Router();
@@ -11,12 +11,12 @@ const router = express.Router();
 function populateDiscussion(query) {
   return query
     .populate('author', 'username role')
-    .populate('article', 'slug title')
+    .populate('article', 'slug title archived')
     .populate('team', 'slug name lead')
     .populate('replies.author', 'username role');
 }
 
-router.get('/', async (req, res, next) => {
+router.get('/', optionalAuth, async (req, res, next) => {
   try {
     const articleSlug = String(req.query.articleSlug || '').trim().toLowerCase();
     const teamSlug = String(req.query.teamSlug || '').trim().toLowerCase();
@@ -31,9 +31,11 @@ router.get('/', async (req, res, next) => {
     const filter = {};
     let applyDefaultLimit = false;
 
+    const isAdmin = req.user?.role === 'admin';
+
     if (articleSlug) {
-      const game = await Game.findOne({ slug: articleSlug }).select('_id').lean();
-      if (!game) {
+      const game = await Game.findOne({ slug: articleSlug }).select('_id archived').lean();
+      if (!game || (game.archived && !isAdmin)) {
         return res.status(404).json({ status: 'error', message: 'Article not found' });
       }
       filter.article = game._id;
@@ -56,12 +58,26 @@ router.get('/', async (req, res, next) => {
     }
 
     const query = Discussion.find(filter).sort({ pinned: -1, createdAt: -1 });
-    if (applyDefaultLimit) {
-      query.limit(50);
-    }
-
     const discussions = await populateDiscussion(query);
-    res.json(discussions);
+    const filtered = discussions.filter((item) => {
+      if (scope === 'articles') {
+        if (!item.article) {
+          return false;
+        }
+        return isAdmin || !item.article.archived;
+      }
+      if (!articleSlug && !teamSlug && scope !== 'community') {
+        if (item.populated('article') && !item.article) {
+          return false;
+        }
+        if (item.article && item.article.archived && !isAdmin) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    res.json(applyDefaultLimit ? filtered.slice(0, 50) : filtered);
   } catch (error) {
     next(error);
   }
@@ -148,6 +164,15 @@ router.post(
       const discussion = await Discussion.findById(req.params.id);
       if (!discussion) {
         return res.status(404).json({ status: 'error', message: 'Discussion not found' });
+      }
+
+      if (discussion.article) {
+        const game = await Game.findOne({ _id: discussion.article, archived: { $ne: true } })
+          .select('_id')
+          .lean();
+        if (!game) {
+          return res.status(404).json({ status: 'error', message: 'Article not found' });
+        }
       }
 
       discussion.replies.push({

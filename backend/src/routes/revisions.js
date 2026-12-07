@@ -1,6 +1,7 @@
 import express from 'express';
 import { body, param } from 'express-validator';
 import Game from '../models/Game.js';
+import Genre from '../models/Genre.js';
 import Team from '../models/Team.js';
 import Revision, { pickSnapshot } from '../models/Revision.js';
 import Notification from '../models/Notification.js';
@@ -11,7 +12,7 @@ import { applySnapshotToGame } from '../utils/articles.js';
 const router = express.Router();
 
 const PENDING_ARTICLE_FIELDS =
-  'title slug version subtitle summary content coverImage coverCaption developer publisher director composer engine modes releaseYear platforms genre hasSpoilers editorialTeam';
+  'title slug version archived subtitle summary content coverImage coverCaption developer publisher director composer engine modes releaseYear platforms genre hasSpoilers editorialTeam';
 
 function isTeamReviewer(team, user) {
   if (user.role === 'admin') {
@@ -39,7 +40,7 @@ async function loadPendingTeamReviewContext(revisionId, user) {
   }
 
   const game = await Game.findById(revision.article);
-  if (!game) {
+  if (!game || game.archived) {
     return { error: { status: 404, message: 'Article not found' } };
   }
   if (!game.editorialTeam) {
@@ -87,7 +88,7 @@ router.get('/pending', requireAuth, requireRole('admin'), async (req, res, next)
       .populate('teamReviewedBy', 'username')
       .populate('genre', 'name slug');
 
-    res.json(pending);
+    res.json(pending.filter((rev) => rev.article && !rev.article.archived));
   } catch (error) {
     next(error);
   }
@@ -199,30 +200,52 @@ router.post(
       if (!game) {
         return res.status(404).json({ status: 'error', message: 'Article not found' });
       }
+      if (game.archived) {
+        return res.status(409).json({
+          status: 'error',
+          message: 'Cannot approve revisions on an archived article',
+        });
+      }
+
+      const genreExists = await Genre.exists({ _id: revision.genre });
+      if (!genreExists) {
+        return res.status(409).json({
+          status: 'error',
+          message: 'Referenced genre no longer exists',
+        });
+      }
+
+      const claimedRevision = await Revision.findOneAndUpdate(
+        { _id: req.params.id, status: { $in: ['pending_admin', 'pending'] } },
+        { $set: { status: 'approved', reviewedBy: req.user._id } },
+        { new: true }
+      );
+      if (!claimedRevision) {
+        return res.status(409).json({
+          status: 'error',
+          message: 'Revision has already been reviewed',
+        });
+      }
 
       const populatedGame = await applySnapshotToGame(
         game,
-        pickSnapshot(revision),
-        revision._id
+        pickSnapshot(claimedRevision),
+        claimedRevision._id
       );
 
-      revision.status = 'approved';
-      revision.reviewedBy = req.user._id;
-      await revision.save();
-
       await Notification.create({
-        recipient: revision.editor,
+        recipient: claimedRevision.editor,
         type: 'revision_approved',
         articleSlug: game.slug,
         articleTitle: game.title,
-        revisionNumber: revision.revisionNumber,
-        message: `Your revision #${revision.revisionNumber} on ${game.title} was approved and published.`.slice(
+        revisionNumber: claimedRevision.revisionNumber,
+        message: `Your revision #${claimedRevision.revisionNumber} on ${game.title} was approved and published.`.slice(
           0,
           400
         ),
       });
 
-      res.status(200).json({ status: 'ok', game: populatedGame, revision });
+      res.status(200).json({ status: 'ok', game: populatedGame, revision: claimedRevision });
     } catch (error) {
       next(error);
     }

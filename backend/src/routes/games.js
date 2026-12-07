@@ -4,6 +4,8 @@ import { body, param } from 'express-validator';
 import Game from '../models/Game.js';
 import Genre from '../models/Genre.js';
 import Team from '../models/Team.js';
+import Discussion from '../models/Discussion.js';
+import NewsItem from '../models/NewsItem.js';
 import Notification from '../models/Notification.js';
 import Revision, { pickSnapshot } from '../models/Revision.js';
 import { optionalAuth, requireAuth, requireRole, requireVerified } from '../middleware/auth.js';
@@ -538,6 +540,14 @@ router.post(
       }
 
       const snapshot = pickSnapshot(target);
+      const genreExists = await Genre.exists({ _id: snapshot.genre });
+      if (!genreExists) {
+        return res.status(409).json({
+          status: 'error',
+          message: 'Referenced genre no longer exists',
+        });
+      }
+
       const revisionNumber = await getNextRevisionNumber(game._id);
 
       const revision = await Revision.create({
@@ -641,7 +651,11 @@ router.delete('/:slug/permanent', requireAuth, requireRole('admin'), async (req,
         .json({ status: 'error', message: 'Only archived articles can be permanently deleted' });
     }
 
-    await Revision.deleteMany({ article: game._id });
+    await Promise.all([
+      Revision.deleteMany({ article: game._id }),
+      Discussion.deleteMany({ article: game._id }),
+      NewsItem.updateMany({ relatedGame: game._id }, { $set: { relatedGame: null } }),
+    ]);
     await Game.deleteOne({ _id: game._id });
     res.status(200).json({ status: 'ok', message: 'Article permanently deleted' });
   } catch (error) {

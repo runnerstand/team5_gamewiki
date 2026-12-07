@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { body, param } from 'express-validator';
 import NewsItem from '../models/NewsItem.js';
 import Game from '../models/Game.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { optionalAuth, requireAuth, requireRole } from '../middleware/auth.js';
 import { handleValidation } from '../middleware/validate.js';
 
 const router = express.Router();
@@ -11,15 +11,27 @@ const router = express.Router();
 const NEWS_CATEGORIES = ['release', 'update', 'milestone', 'industry'];
 
 function populateNewsItem(query) {
-  return query.populate('relatedGame', 'title slug').populate('author', 'username');
+  return query.populate('relatedGame', 'title slug archived').populate('author', 'username');
 }
 
-router.get('/', async (req, res, next) => {
+router.get('/', optionalAuth, async (req, res, next) => {
   try {
-    const items = await populateNewsItem(
-      NewsItem.find().sort({ publishedAt: -1, createdAt: -1 }).limit(6)
-    );
-    res.json(items);
+    const isAdmin = req.user?.role === 'admin';
+    const query = NewsItem.find().sort({ publishedAt: -1, createdAt: -1 });
+    if (!(isAdmin && req.query.all === 'true')) {
+      query.limit(6);
+    }
+
+    const items = await populateNewsItem(query);
+    const serialized = items.map((item) => {
+      const obj = item.toObject();
+      if (!isAdmin && obj.relatedGame?.archived) {
+        obj.relatedGame = null;
+      }
+      return obj;
+    });
+
+    res.json(serialized);
   } catch (error) {
     next(error);
   }
