@@ -384,6 +384,14 @@ export default function Navbar({ games = [] }) {
                         </span>
                       </Link>
                       <Link
+                        to={`/users/${encodeURIComponent(user.username)}?tab=bookmarks`}
+                        role="menuitem"
+                        className="mw-nav-dropdown-item"
+                        onClick={closeNavMenu}
+                      >
+                        {t('bookmarksTab')}
+                      </Link>
+                      <Link
                         to="/teams"
                         role="menuitem"
                         className="mw-nav-dropdown-item"

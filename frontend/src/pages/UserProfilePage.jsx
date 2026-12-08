@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import WikiSidebar from '../components/WikiSidebar.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { usePreferences } from '../context/PreferencesContext.jsx';
@@ -42,6 +42,8 @@ function formatTimestamp(iso) {
 
 export default function UserProfilePage({ games, genres }) {
   const { username } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
   const { user, updateUser } = useAuth();
   const { t } = usePreferences();
   const [data, setData] = useState(null);
@@ -54,11 +56,59 @@ export default function UserProfilePage({ games, genres }) {
   const [profileError, setProfileError] = useState('');
   const [profileNotice, setProfileNotice] = useState('');
   const [activeTab, setActiveTab] = useState('articles');
+  const [bookmarks, setBookmarks] = useState([]);
+  const [bookmarksLoading, setBookmarksLoading] = useState(false);
+  const [bookmarksError, setBookmarksError] = useState('');
+  const [removingSlug, setRemovingSlug] = useState('');
+
+  const isOwnProfile =
+    Boolean(user) &&
+    user.username.toLowerCase() === (data?.profile?.username || username || '').toLowerCase();
 
   useEffect(() => {
     document.title = `${username} - GameVault`;
-    setActiveTab('articles');
   }, [username]);
+
+  useEffect(() => {
+    if (tabParam === 'bookmarks' && isOwnProfile) {
+      setActiveTab('bookmarks');
+    } else if (tabParam === 'history') {
+      setActiveTab('history');
+    } else {
+      setActiveTab('articles');
+    }
+  }, [username, tabParam, isOwnProfile]);
+
+  useEffect(() => {
+    if (!isOwnProfile) {
+      setBookmarks([]);
+      setBookmarksError('');
+      setBookmarksLoading(false);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    let active = true;
+    setBookmarksLoading(true);
+    setBookmarksError('');
+
+    apiFetch('/users/me/bookmarks', { signal: controller.signal })
+      .then((items) => {
+        if (!active) return;
+        setBookmarks(Array.isArray(items) ? items : []);
+        setBookmarksLoading(false);
+      })
+      .catch((err) => {
+        if (!active || err?.name === 'AbortError') return;
+        setBookmarksError(err.message);
+        setBookmarksLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [isOwnProfile, username]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -89,6 +139,32 @@ export default function UserProfilePage({ games, genres }) {
       controller.abort();
     };
   }, [username]);
+
+  function handleTabChange(nextTab) {
+    setActiveTab(nextTab);
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextTab === 'articles') {
+      nextParams.delete('tab');
+    } else {
+      nextParams.set('tab', nextTab);
+    }
+    setSearchParams(nextParams, { replace: true });
+  }
+
+  async function handleRemoveBookmark(slugToRemove) {
+    setBookmarksError('');
+    setRemovingSlug(slugToRemove);
+    try {
+      await apiFetch(`/users/me/bookmarks/${encodeURIComponent(slugToRemove)}`, {
+        method: 'POST',
+      });
+      setBookmarks((prev) => prev.filter((item) => item.slug !== slugToRemove));
+    } catch (err) {
+      setBookmarksError(err.message);
+    } finally {
+      setRemovingSlug('');
+    }
+  }
 
   async function handleProfileSubmit(event) {
     event.preventDefault();
@@ -175,8 +251,6 @@ export default function UserProfilePage({ games, genres }) {
   }
 
   const { profile, stats, recentEdits, teams = [], contributedArticles = [] } = data;
-  const isOwnProfile =
-    Boolean(user) && user.username.toLowerCase() === profile.username.toLowerCase();
   const resolvedAvatar = resolveMediaUrl(profile.avatarUrl);
   const contributedCount = stats?.contributedArticleCount ?? contributedArticles.length;
   const forumPostCount = data.discussionCount ?? stats?.discussionCount ?? 0;
@@ -323,7 +397,7 @@ export default function UserProfilePage({ games, genres }) {
             role="tab"
             aria-selected={activeTab === 'articles'}
             className={activeTab === 'articles' ? 'mw-button mw-button-active' : 'mw-button'}
-            onClick={() => setActiveTab('articles')}
+            onClick={() => handleTabChange('articles')}
           >
             {t('contributedArticlesTab')} ({contributedArticles.length})
           </button>
@@ -332,10 +406,21 @@ export default function UserProfilePage({ games, genres }) {
             role="tab"
             aria-selected={activeTab === 'history'}
             className={activeTab === 'history' ? 'mw-button mw-button-active' : 'mw-button'}
-            onClick={() => setActiveTab('history')}
+            onClick={() => handleTabChange('history')}
           >
             {t('editHistoryTab')} ({recentEdits ? recentEdits.length : 0})
           </button>
+          {isOwnProfile && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'bookmarks'}
+              className={activeTab === 'bookmarks' ? 'mw-button mw-button-active' : 'mw-button'}
+              onClick={() => handleTabChange('bookmarks')}
+            >
+              {t('bookmarksTab')} ({bookmarks.length})
+            </button>
+          )}
         </div>
 
         {activeTab === 'articles' ? (
@@ -387,6 +472,75 @@ export default function UserProfilePage({ games, genres }) {
                             <Link to={`/games/${item.slug}`}>Article</Link>
                             <span aria-hidden="true">&middot;</span>
                             <Link to={`/games/${item.slug}/history`}>History</Link>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        ) : activeTab === 'bookmarks' && isOwnProfile ? (
+          <section aria-labelledby="bookmarks-heading">
+            <h2 id="bookmarks-heading" className="mw-section-heading">
+              {t('bookmarksTab')}
+            </h2>
+            {bookmarksError && (
+              <div className="mw-message-box mw-error-box" role="alert">
+                {bookmarksError}
+              </div>
+            )}
+            {bookmarksLoading ? (
+              <div className="mw-empty-state">{t('loadingArticle')}</div>
+            ) : bookmarks.length === 0 ? (
+              <div className="mw-empty-state">{t('noBookmarksYet')}</div>
+            ) : (
+              <div className="mw-table-wrap">
+                <table className="mw-directory-table mw-contrib-table">
+                  <thead>
+                    <tr>
+                      <th>{t('tableArticle')}</th>
+                      <th>{t('tableGenre')}</th>
+                      <th>{t('tableDeveloper')}</th>
+                      <th>{t('tableRelease')}</th>
+                      <th>{t('editorialTeams')}</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bookmarks.map((item) => (
+                      <tr key={item._id || item.slug}>
+                        <td>
+                          <Link to={`/games/${item.slug}`} className="mw-article-link">
+                            {item.title}
+                          </Link>
+                        </td>
+                        <td>{item.genre?.name || '-'}</td>
+                        <td>{item.developer || '-'}</td>
+                        <td>{item.releaseYear || '-'}</td>
+                        <td>
+                          {item.editorialTeam?.slug && item.editorialTeam?.name ? (
+                            <Link to={`/teams/${encodeURIComponent(item.editorialTeam.slug)}`}>
+                              {item.editorialTeam.name}
+                            </Link>
+                          ) : (
+                            '-'
+                          )}
+                        </td>
+                        <td>
+                          <div className="mw-inline-actions">
+                            <Link to={`/games/${item.slug}`} className="mw-button">
+                              {t('readTab')}
+                            </Link>
+                            <button
+                              type="button"
+                              className="mw-button"
+                              disabled={removingSlug === item.slug}
+                              onClick={() => handleRemoveBookmark(item.slug)}
+                            >
+                              {t('removeBookmark')}
+                            </button>
                           </div>
                         </td>
                       </tr>

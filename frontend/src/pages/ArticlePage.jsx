@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import LeadParagraph from '../components/LeadParagraph.jsx';
 import WikiMarkdown, {
   extractArticleHeadings,
@@ -28,24 +28,58 @@ function buildCreditLink(key, value) {
 
 export default function ArticlePage({ games, genres, onArticlesChanged }) {
   const { slug } = useParams();
+  const [searchParams] = useSearchParams();
+  const isSourceView = searchParams.get('view') === 'source';
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, authLoading } = useAuth();
   const { t } = usePreferences();
   const [game, setGame] = useState(null);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState('');
   const [actionError, setActionError] = useState('');
   const [coverFailed, setCoverFailed] = useState(false);
+  const [bookmarked, setBookmarked] = useState(false);
+  const [bookmarkBusy, setBookmarkBusy] = useState(false);
+  const [copiedSource, setCopiedSource] = useState(false);
+  const copyTimerRef = useRef(null);
 
   useEffect(() => {
     setCoverFailed(false);
   }, [game?.slug, game?.coverImage]);
 
   useEffect(() => {
-    if (!loading) {
-      document.title = game ? `${game.title} - GameVault` : `${t('articleNotFound')} - GameVault`;
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    setCopiedSource(false);
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
     }
-  }, [loading, game, t]);
+  }, [slug, isSourceView]);
+
+  useEffect(() => {
+    if (!authLoading && !user) {
+      setBookmarked(false);
+    }
+  }, [authLoading, user]);
+
+  useEffect(() => {
+    if (!loading) {
+      if (!game) {
+        document.title = `${t('articleNotFound')} - GameVault`;
+      } else if (isSourceView) {
+        document.title = `${t('viewSourceTab')}: ${game.title} - GameVault`;
+      } else {
+        document.title = `${game.title} - GameVault`;
+      }
+    }
+  }, [loading, game, isSourceView, t]);
 
   useEffect(() => {
     let active = true;
@@ -57,11 +91,13 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
       .then((data) => {
         if (!active) return;
         setGame(data);
+        setBookmarked(Boolean(data.bookmarked));
         setLoading(false);
       })
       .catch((err) => {
         if (!active) return;
         setGame(null);
+        setBookmarked(false);
         if (err.status !== 404) {
           setFetchError(err.message);
         }
@@ -77,6 +113,42 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
     () => extractArticleHeadings(game?.content || ''),
     [game?.content]
   );
+
+  async function handleBookmarkToggle() {
+    if (!game) return;
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    setActionError('');
+    setBookmarkBusy(true);
+    try {
+      const res = await apiFetch(`/users/me/bookmarks/${game.slug}`, { method: 'POST' });
+      setBookmarked(Boolean(res.bookmarked));
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      setBookmarkBusy(false);
+    }
+  }
+
+  async function handleCopySource() {
+    if (!game) return;
+    setActionError('');
+    try {
+      await navigator.clipboard.writeText(game.content || '');
+      setCopiedSource(true);
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = setTimeout(() => {
+        setCopiedSource(false);
+        copyTimerRef.current = null;
+      }, 2000);
+    } catch (err) {
+      setActionError(err?.message || 'Could not copy source to clipboard.');
+    }
+  }
 
   async function handleArchiveToggle() {
     if (!game) return;
@@ -202,6 +274,32 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
     },
   ].filter((row) => Boolean(row.content));
   const resolvedCoverImage = resolveMediaUrl(game.coverImage);
+  const rawContent = game.content || '';
+  const sourceLineCount = rawContent ? rawContent.split('\n').length : 0;
+  const sourceCharCount = rawContent.length;
+  const isProtectedPolicy =
+    game.editPolicy === 'admin_locked' || game.editPolicy === 'team_only';
+  const sourceMetadataRows = [
+    { label: 'Title', value: game.title || '-' },
+    { label: 'Subtitle', value: game.subtitle || '-' },
+    { label: 'Developer', value: game.developer || '-' },
+    { label: 'Publisher', value: game.publisher || '-' },
+    { label: 'Director', value: game.director || '-' },
+    { label: 'Composer', value: game.composer || '-' },
+    { label: 'Engine', value: game.engine || '-' },
+    {
+      label: 'Release year',
+      value: game.releaseYear !== undefined && game.releaseYear !== null ? String(game.releaseYear) : '-',
+    },
+    { label: 'Genre', value: game.genre?.name || '-' },
+    { label: 'Platforms', value: platforms.length > 0 ? platforms.join(', ') : '-' },
+    { label: 'Modes', value: game.modes || '-' },
+    { label: 'Cover image', value: game.coverImage || '-' },
+    { label: 'Cover caption', value: game.coverCaption || '-' },
+    { label: 'Has spoilers', value: game.hasSpoilers ? 'true' : 'false' },
+    { label: 'Editorial team', value: game.editorialTeam?.name || '-' },
+    { label: 'Edit policy', value: game.editPolicy || 'open' },
+  ];
 
   const categoryLinks = [];
   if (game.genre?.name) {
@@ -241,7 +339,7 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
         genres={genres}
         activeGenre={game.genre?.name || 'all'}
         backlinks={game.backlinks}
-        tocHeadings={tocHeadings}
+        tocHeadings={isSourceView ? [] : tocHeadings}
         articleSlug={game.slug}
       />
       <main id="main-content" className="mw-sheet">
@@ -253,10 +351,23 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
             </Link>
           </div>
           <div className="mw-tabs-group">
-            <span className="mw-tab active">{t('readTab')}</span>
+            {isSourceView ? (
+              <Link to={`/games/${game.slug}`} className="mw-tab-link">
+                {t('readTab')}
+              </Link>
+            ) : (
+              <span className="mw-tab active">{t('readTab')}</span>
+            )}
             {user && (
               <Link to={`/games/${game.slug}/edit`} className="mw-tab-link">
                 {t('editTab')}
+              </Link>
+            )}
+            {isSourceView ? (
+              <span className="mw-tab active">{t('viewSourceTab')}</span>
+            ) : (
+              <Link to={`/games/${game.slug}?view=source`} className="mw-tab-link">
+                {t('viewSourceTab')}
               </Link>
             )}
             <Link to={`/games/${game.slug}/history`} className="mw-tab-link">
@@ -265,6 +376,20 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
             <Link to="/" className="mw-tab-link">
               {t('allArticlesTab')}
             </Link>
+            <button
+              type="button"
+              className={
+                bookmarked
+                  ? 'mw-button mw-button-active mw-bookmark-btn'
+                  : 'mw-button mw-bookmark-btn'
+              }
+              aria-pressed={bookmarked}
+              disabled={bookmarkBusy}
+              onClick={handleBookmarkToggle}
+            >
+              <span aria-hidden="true">{bookmarked ? '\u2605' : '\u2606'}</span>
+              <span>{bookmarked ? t('bookmarkedAction') : t('bookmarkAction')}</span>
+            </button>
             {user?.role === 'admin' && (
               <button type="button" className="mw-button" onClick={handleArchiveToggle}>
                 {game.archived ? t('restore') : t('archive')}
@@ -328,68 +453,130 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
           </div>
         )}
 
-        <div className="mw-article-body">
-          <aside className="wiki-infobox" aria-label={`${game.title} infobox`}>
-            <div className="wiki-infobox-title">{game.title}</div>
-            {resolvedCoverImage && !coverFailed ? (
-              <figure className="wiki-infobox-figure">
-                <img
-                  src={resolvedCoverImage}
-                  alt={game.coverCaption || game.title}
-                  onError={() => setCoverFailed(true)}
-                />
-                {game.coverCaption && <figcaption>{game.coverCaption}</figcaption>}
-              </figure>
-            ) : (
-              <div className="wiki-infobox-plate">
-                <div className="wiki-plate-inner">
-                  <span className="wiki-plate-label">GameVault Archival Record</span>
-                  <strong className="wiki-plate-name">{game.title}</strong>
-                  <span className="wiki-plate-sub">
-                    {game.developer} ({game.releaseYear})
-                  </span>
-                </div>
-              </div>
-            )}
-            <table className="wiki-infobox-table">
-              <tbody>
-                {infoboxRows.map(({ label, content }) => (
-                  <tr key={label}>
-                    <th scope="row">{label}</th>
-                    <td>{content}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </aside>
+        {isSourceView ? (
+          <section className="mw-source-panel" aria-label={t('viewSourceTab')}>
+            <div className="mw-message-box mw-notice-box">
+              {isProtectedPolicy ? (
+                t('protectedSourceNotice', {
+                  policy: editPolicyMeta?.label || game.editPolicy,
+                })
+              ) : (
+                <>
+                  {t('viewSourceNotice')}
+                  {user && (
+                    <>
+                      {' '}
+                      <Link to={`/games/${game.slug}/edit`}>{t('editTab')}</Link>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
 
-          <LeadParagraph game={game} />
+            <div className="mw-source-toolbar">
+              <span className="mw-source-meta">
+                {t('sourceLinesChars', {
+                  lines: sourceLineCount,
+                  chars: sourceCharCount,
+                })}
+              </span>
+              <button
+                type="button"
+                className={copiedSource ? 'mw-button mw-button-active' : 'mw-button'}
+                onClick={handleCopySource}
+              >
+                {copiedSource ? t('copiedSource') : t('copySource')}
+              </button>
+            </div>
 
-          {headings.length > 0 && (
-            <nav className="wiki-toc" aria-label={t('contents')}>
-              <div className="wiki-toc-title">{t('contents')}</div>
-              <ol className="wiki-toc-list">
-                {headings.map((item, index) => (
-                  <li key={item.key}>
-                    <a href={`#${item.id}`}>
-                      <span className="wiki-toc-num">{index + 1}</span> {item.heading}
-                    </a>
-                  </li>
-                ))}
-              </ol>
-            </nav>
-          )}
-
-          <div className="mw-article-section">
-            <WikiMarkdown
-              key={game.slug}
-              content={game.content}
-              games={games}
-              user={user}
-              warningLabel={t('spoilerWarning')}
+            <textarea
+              readOnly
+              className="mw-source-textarea"
+              rows={18}
+              value={rawContent}
+              aria-label={t('rawMarkdownSource')}
             />
+
+            <div>
+              <h2 className="mw-section-heading">{t('rawInfoboxHeading')}</h2>
+              <div className="mw-table-wrap">
+                <table className="mw-directory-table mw-source-meta-table">
+                  <tbody>
+                    {sourceMetadataRows.map((row) => (
+                      <tr key={row.label}>
+                        <th scope="row">{row.label}</th>
+                        <td>{row.value}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        ) : (
+          <div className="mw-article-body">
+            <aside className="wiki-infobox" aria-label={`${game.title} infobox`}>
+              <div className="wiki-infobox-title">{game.title}</div>
+              {resolvedCoverImage && !coverFailed ? (
+                <figure className="wiki-infobox-figure">
+                  <img
+                    src={resolvedCoverImage}
+                    alt={game.coverCaption || game.title}
+                    onError={() => setCoverFailed(true)}
+                  />
+                  {game.coverCaption && <figcaption>{game.coverCaption}</figcaption>}
+                </figure>
+              ) : (
+                <div className="wiki-infobox-plate">
+                  <div className="wiki-plate-inner">
+                    <span className="wiki-plate-label">GameVault Archival Record</span>
+                    <strong className="wiki-plate-name">{game.title}</strong>
+                    <span className="wiki-plate-sub">
+                      {game.developer} ({game.releaseYear})
+                    </span>
+                  </div>
+                </div>
+              )}
+              <table className="wiki-infobox-table">
+                <tbody>
+                  {infoboxRows.map(({ label, content }) => (
+                    <tr key={label}>
+                      <th scope="row">{label}</th>
+                      <td>{content}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </aside>
+
+            <LeadParagraph game={game} />
+
+            {headings.length > 0 && (
+              <nav className="wiki-toc" aria-label={t('contents')}>
+                <div className="wiki-toc-title">{t('contents')}</div>
+                <ol className="wiki-toc-list">
+                  {headings.map((item, index) => (
+                    <li key={item.key}>
+                      <a href={`#${item.id}`}>
+                        <span className="wiki-toc-num">{index + 1}</span> {item.heading}
+                      </a>
+                    </li>
+                  ))}
+                </ol>
+              </nav>
+            )}
+
+            <div className="mw-article-section">
+              <WikiMarkdown
+                key={game.slug}
+                content={game.content}
+                games={games}
+                user={user}
+                warningLabel={t('spoilerWarning')}
+              />
+            </div>
           </div>
-        </div>
+        )}
 
         {Array.isArray(game.backlinks) && game.backlinks.length > 0 && (
           <section className="mw-backlinks-box" aria-labelledby="backlinks-heading">
