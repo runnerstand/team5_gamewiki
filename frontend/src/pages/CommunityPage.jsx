@@ -261,6 +261,7 @@ export default function CommunityPage({ games = [], genres = [] }) {
           onThreadsChange={setThreads}
           createPayload={isTalkPage ? { articleSlug: slug } : {}}
           allowCreate={!showArticleTalkTab}
+          allowGuestTalk={isTalkPage}
           canPin={isAdmin}
           showArticleBadge={showArticleTalkTab}
           emptyMessage={

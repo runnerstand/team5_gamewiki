@@ -10,7 +10,7 @@ The application uses these core packages across the client, server, and database
 
 - **Frontend:** React 18, Vite, React Router (`react-router-dom`), `react-markdown`, `diff`, and plain JavaScript (ES Modules).
 - **Backend:** Node.js, Express, Mongoose, `bcrypt`, `jsonwebtoken`, `express-validator`, `multer`, `nodemailer`, `cors`, `dotenv`, and plain JavaScript (`"type": "module"`).
-- **Database:** MongoDB storing `users`, `genres`, `games`, `revisions`, `notifications`, `newsitems`, `discussions`, and `teams` collections connected by `ObjectId` references.
+- **Database:** MongoDB storing `users`, `genres`, `games`, `revisions`, `notifications`, `newsitems`, `discussions`, `teams`, and `guestverifications` collections connected by `ObjectId` references.
 
 ## Features
 
@@ -24,7 +24,7 @@ GameVault supports these encyclopedia and moderation workflows:
 - **Article Bookmark (Watchlist) and View Source:** Every visitor can click **View source** (`?view=source`) on any article to inspect and copy raw Markdown + Infobox fields (including protected pages), while logged-in users can toggle **☆ Bookmark / ★ Bookmarked** (`POST /api/users/me/bookmarks/:slug`) and manage saved articles under Profile -> **Bookmarks**.
 - **Hover navbar boxes, collapsible sidebar accordions, and accessibility:** Top-bar features organize into hover/click dropdown boxes (`Admin`, `<username>` / `Account`, `Appearance`), the sticky left sidebar uses collapsible `▾`/`▸` accordion portals with a single-row `English | Tiếng Việt` toggle, and articles display crisp **Spoiler Warning** tags with zero blur and clean black-on-white print CSS from Dark Mode.
 - **Database-only AI Navigation Assistant:** The fixed bottom-right **Ask GameVault** floating launcher opens a closed-book assistant (`POST /api/ai/ask`) grounded exclusively in GameVault's MongoDB records (via optional Gemini API or deterministic local fallback with zero web browsing).
-- **Wikipedia In the news and 3-level Talk / Community Portal:** The Main Page pairs featured articles with **In the news** (`/api/news`, managed by admins), while discussions follow a clear 3-level hierarchy with Wikipedia-style scope notice banners: **General Forum** and **All Article Talk** at `/community`, WikiProject **Team Talk** tabs inside `/teams/:slug` (pinnable by team leads and admins), and per-article **Talk** tabs at `/games/:slug/talk`.
+- **Wikipedia In the news and 3-level Talk / Community Portal (with Guest email-verified Article Talk):** The Main Page pairs featured articles with **In the news** (`/api/news`, managed by admins), while discussions follow a clear 3-level hierarchy with Wikipedia-style scope notice banners: **General Forum** and **All Article Talk** at `/community`, WikiProject **Team Talk** tabs inside `/teams/:slug` (pinnable by team leads and admins), and per-article **Talk** tabs at `/games/:slug/talk`. On Article Talk pages only, unauthenticated Guests can verify a 6-digit email OTP (`POST /api/discussions/guest/request-code` and `/guest/verify-code`) to comment and reply with a **Guest** badge and optional email reply notifications, while `guestEmail` is stripped from every public API response and guest permissions remain strictly restricted to Article Talk.
 - **VisualEditor toolbar, cover upload modal, compact selectors, and collapsible sidebar:** The article editor provides a Wikipedia VisualEditor-style toolbar (Undo/Redo, Heading, Text style + `Ctrl+B`/`Ctrl+I`, searchable `[[Wiki Link]]` picker, List, Insert), a **Choose / Edit Cover Image** modal (drag-and-drop/browse JPEG/PNG upload up to 2 MB via `/api/uploads/cover` or URL), compact single-box chip selectors (`TagSelectBox`) for Platforms and Modes, and a collapsible `≡` sidebar toggle next to the wordmark.
 - **Spoiler warning tags, sticky outline, and accessibility:** Articles with `hasSpoilers` or plot/lore sections display crisp Wikipedia **Spoiler Warning** tags with zero blur, a sticky **Contents** sidebar tracking `##` and `###` sections, an **Appearance** dropdown (theme, text size, width), and **English / Tiếng Việt** UI chrome switching.
 - **Cover art and captioned figures:** Articles display verified infobox cover art with a text-plate fallback and render inline Markdown images in bordered Wikipedia figure frames.
@@ -54,6 +54,7 @@ GameVault/
 │       │   ├── Discussion.js
 │       │   ├── Game.js
 │       │   ├── Genre.js
+│       │   ├── GuestVerification.js
 │       │   ├── NewsItem.js
 │       │   ├── Notification.js
 │       │   ├── Revision.js
@@ -146,7 +147,17 @@ npm run seed
 npm run dev
 ```
 
-Update `MONGODB_URI` and `JWT_SECRET` in `backend/.env` before running `npm run seed` if you connect to MongoDB Atlas. Optional SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) enable real verification emails via Nodemailer; leaving them blank logs 6-digit verification codes to the backend console and displays a development preview banner on `/verify-email`. Optional `GEMINI_API_KEY` and `GEMINI_MODEL` enable Gemini-grounded phrasing in **Ask GameVault** (`POST /api/ai/ask`); leaving `GEMINI_API_KEY` blank falls back automatically to deterministic MongoDB navigation search. The API server listens on `http://localhost:5000`.
+Update `MONGODB_URI` and `JWT_SECRET` in `backend/.env` before running `npm run seed` if you connect to MongoDB Atlas. Optional SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) enable real email delivery via Nodemailer for account verification OTPs, Guest Article Talk 6-digit OTPs, and optional Article Talk reply notifications; leaving them blank logs codes and notification summaries to the backend console and displays a development preview code on `/verify-email` and Article Talk guest verification. For Gmail with 2-Step Verification enabled, generate a Gmail App Password and configure `backend/.env` with placeholder values replaced by your own credentials:
+
+```env
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=your-email@gmail.com
+SMTP_PASS=your-16-char-app-password
+SMTP_FROM="GameVault <your-email@gmail.com>"
+```
+
+Never commit `backend/.env` or hardcode real credentials in source files. Optional `GEMINI_API_KEY` and `GEMINI_MODEL` enable Gemini-grounded phrasing in **Ask GameVault** (`POST /api/ai/ask`); leaving `GEMINI_API_KEY` blank falls back automatically to deterministic MongoDB navigation search. The API server listens on `http://localhost:5000`.
 
 ### 2. Configure and start the frontend
 

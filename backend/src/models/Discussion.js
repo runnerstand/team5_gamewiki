@@ -4,7 +4,20 @@ const replySchema = new mongoose.Schema({
   author: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
-    required: true,
+    required: false,
+    default: null,
+  },
+  guestName: {
+    type: String,
+    trim: true,
+    maxlength: 40,
+    default: '',
+  },
+  guestEmail: {
+    type: String,
+    lowercase: true,
+    trim: true,
+    default: '',
   },
   body: {
     type: String,
@@ -35,7 +48,24 @@ const discussionSchema = new mongoose.Schema(
     author: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
+      required: false,
+      default: null,
+    },
+    guestName: {
+      type: String,
+      trim: true,
+      maxlength: 40,
+      default: '',
+    },
+    guestEmail: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      default: '',
+    },
+    notifyOnReply: {
+      type: Boolean,
+      default: false,
     },
     title: {
       type: String,

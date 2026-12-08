@@ -8,13 +8,13 @@ GameVault enforces role-based access control across three roles.
 
 | Role | Description | Permitted actions |
 | :--- | :--- | :--- |
-| **Guest** | Unauthenticated visitor | Browse and filter the encyclopedia index (`A-Z` bar, Genre Category mode, Evolution timeline), customize Appearance (theme, text size, reading width) and UI language (`EN`/`VI`), read articles with Spoiler Warning tags, inspect infoboxes and **View source** (`?view=source`), view revision history and line diffs, view public contributor profiles (`/users/:username`), browse teams and discussions, query **Ask GameVault**, and create an account or log in. |
+| **Guest** | Unauthenticated visitor | Browse and filter the encyclopedia index (`A-Z` bar, Genre Category mode, Evolution timeline), customize Appearance (theme, text size, reading width) and UI language (`EN`/`VI`), read articles with Spoiler Warning tags, inspect infoboxes and **View source** (`?view=source`), view revision history and line diffs, view public contributor profiles (`/users/:username`), browse teams and discussions, comment and reply exclusively on Article Talk pages (`/games/:slug/talk`) after verifying a 6-digit email OTP (with optional reply email notifications and private `guestEmail`), query **Ask GameVault**, and create an account or log in. |
 | **User** | Registered community member (`role: "user"`) | Perform all Guest actions, verify email via 6-digit OTP (`/verify-email`), bookmark/unbookmark articles (`POST /api/users/me/bookmarks/:slug`) and manage saved articles under Profile -> **Bookmarks**, read notifications (`/notifications`), edit own profile bio and avatar (`PUT /api/users/me`), join or leave editorial teams (`/teams`), upload JPEG/PNG cover images (`POST /api/uploads/cover`), create new game articles (`/games/new`), submit edits to team peer review (`pending_team`) or admin verification (`pending_admin`, HTTP `202`) once verified, peer-review teammates' `pending_team` edits (`team-approve` / `team-reject`, self-review blocked with `403`), participate in Community Portal / Article Talk / Team Talk (team leads can pin inside their own Team Talk), and revert articles where they are the `author` to any older `approved` revision (respecting `editPolicy`). |
 | **Admin** | Platform moderator (`role: "admin"`) | Perform all User actions, publish edits directly (`200`), approve or reject `pending_admin` / `pending` revisions (`/admin/review`), revert any article to an older `approved` revision, manage article governance (`editorialTeam`, `editPolicy`), soft-archive, restore, and permanently delete archived articles, verify/unlock/promote/suspend user accounts and create editorial teams (`/admin/users`), and manage genres (`/admin/genres`). |
 
 ## 2. MongoDB collections and schemas
 
-The database uses eight Mongoose collections connected through `ObjectId` references.
+The database uses nine Mongoose collections connected through `ObjectId` references.
 
 ### 2.1 `users` collection (`User` model)
 
@@ -126,6 +126,22 @@ Stores moderation outcome and account standing alerts for contributors.
 | `createdAt` | `Date` | Auto-generated | Creation timestamp. |
 | `updatedAt` | `Date` | Auto-generated | Last update timestamp. |
 
+### 2.9 `guestverifications` collection (`GuestVerification` model)
+
+Stores short-lived 6-digit email OTP challenges for Guests who want to post or reply on Article Talk pages without registering an account. Documents expire automatically via a MongoDB TTL index.
+
+| Field | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `_id` | `ObjectId` | Auto-generated | Primary key. |
+| `email` | `String` | Required, unique, lowercase, trimmed | Guest email address awaiting OTP verification. |
+| `guestName` | `String` | Required, trimmed, 2 to 40 chars | Guest display name carried into the signed guest talk token. |
+| `codeHash` | `String` | Required (`bcrypt` hash) | Encrypted 6-digit OTP digest. |
+| `expiresAt` | `Date` | Required, TTL index (`expireAfterSeconds: 0`) | Automatic expiration timestamp (+10 minutes). |
+| `lastSentAt` | `Date` | Required | Timestamp enforcing the 60-second resend cooldown (`429`). |
+| `failedAttempts` | `Number` | Default `0` | Consecutive failed OTP counter (blocks at 5 attempts with `429`). |
+| `createdAt` | `Date` | Auto-generated | Creation timestamp. |
+| `updatedAt` | `Date` | Auto-generated | Last update timestamp. |
+
 ### 2.6 `newsitems` collection (`NewsItem` model)
 
 Stores neutral gaming news items displayed in the Main Page **In the news** box and managed by administrators.
@@ -151,11 +167,14 @@ Stores Community Portal topics (`article: null, team: null`), WikiProject **Team
 | `_id` | `ObjectId` | Auto-generated | Primary key. |
 | `article` | `ObjectId` | Optional, `ref: "Game"`, default `null`, indexed | Linked article (`null` for Community Portal and Team Talk topics). |
 | `team` | `ObjectId` | Optional, `ref: "Team"`, default `null`, indexed | Linked editorial team (`null` for Community Portal and Article Talk topics). |
-| `author` | `ObjectId` | Required, `ref: "User"` | Verified contributor who started the thread. |
+| `author` | `ObjectId` | Optional, `ref: "User"`, default `null` | Verified contributor who started the thread (`null` for email-verified Guest threads). |
+| `guestName` | `String` | Optional, trimmed, max 40 chars, default `""` | Display name shown with a **Guest** badge when `author` is `null`. |
+| `guestEmail` | `String` | Optional, lowercase, trimmed, default `""` | Private verified Guest email used only for optional reply notifications and always stripped from API responses. |
+| `notifyOnReply` | `Boolean` | Default `false` | When `true`, sends a non-blocking email alert to the thread starter when another user or guest replies. |
 | `title` | `String` | Required, trimmed, max 140 chars | Topic heading. |
 | `body` | `String` | Required, trimmed, max 2000 chars | Initial discussion post. |
-| `pinned` | `Boolean` | Default `false` | Admin pin flag sorting important threads to the top. |
-| `replies` | `[Subdocument]` | Each `{ author, body (max 1000), createdAt }` | Embedded chronological replies from verified users. |
+| `pinned` | `Boolean` | Default `false` | Admin or team lead pin flag sorting important threads to the top. |
+| `replies` | `[Subdocument]` | Each `{ author (optional), guestName, guestEmail (private), body (max 1000), createdAt }` | Embedded chronological replies from verified users or email-verified guests (`guestEmail` stripped on serialization). |
 | `createdAt` | `Date` | Auto-generated | Creation timestamp. |
 | `updatedAt` | `Date` | Auto-generated | Update timestamp. |
 
@@ -171,6 +190,22 @@ Stores WikiProject editorial teams that curate assigned articles and run stage-1
 | `description` | `String` | Optional, default `""`, trimmed, max 300 chars | Scope of genres and articles curated by the team. |
 | `lead` | `ObjectId` | Required, `ref: "User"` | Team lead who can manage members alongside admins. |
 | `members` | `[ObjectId]` | `ref: "User"`, default `[]` | Team members (always includes `lead`). |
+| `createdAt` | `Date` | Auto-generated | Creation timestamp. |
+| `updatedAt` | `Date` | Auto-generated | Last update timestamp. |
+
+### 2.9 `guestverifications` collection (`GuestVerification` model)
+
+Stores short-lived 6-digit email OTP challenges for Guests who want to post or reply on Article Talk pages without registering an account. Documents expire automatically via a MongoDB TTL index.
+
+| Field | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `_id` | `ObjectId` | Auto-generated | Primary key. |
+| `email` | `String` | Required, unique, lowercase, trimmed | Guest email address awaiting OTP verification. |
+| `guestName` | `String` | Required, trimmed, 2 to 40 chars | Guest display name carried into the signed guest talk token. |
+| `codeHash` | `String` | Required (`bcrypt` hash) | Encrypted 6-digit OTP digest. |
+| `expiresAt` | `Date` | Required, TTL index (`expireAfterSeconds: 0`) | Automatic expiration timestamp (+10 minutes). |
+| `lastSentAt` | `Date` | Required | Timestamp enforcing the 60-second resend cooldown (`429`). |
+| `failedAttempts` | `Number` | Default `0` | Consecutive failed OTP counter (blocks at 5 attempts with `429`). |
 | `createdAt` | `Date` | Auto-generated | Creation timestamp. |
 | `updatedAt` | `Date` | Auto-generated | Last update timestamp. |
 
@@ -216,7 +251,7 @@ Stores WikiProject editorial teams that curate assigned articles and run stage-1
 ### 3.6 Notifications, contributor profiles, Talk pages, and AI Navigator (`/notifications`, `/users/:username`, `/community`, `/games/:slug/talk`)
 - `/notifications` displays the latest 30 moderation, team review, membership, and account alerts (`GET /api/notifications`) with links to affected articles and revision histories plus **Mark read** and **Mark all read** controls.
 - `/users/:username` displays a Fandom/Wikipedia contributor masthead (`username`, `role`, `bio`, `avatarUrl`, `isVerified`, join date, editorial team badges), four summary counters (`Articles created`, `Contributed articles`, `Approved edits`, `Forum posts`), an inline bio/avatar edit form (`PUT /api/users/me`) for the signed-in owner, and tabs for **Contributed articles** (every unique non-archived game created or edited via approved revisions with `Creator` vs `Contributor` badges), **Edit history**, and (for the signed-in owner) **Bookmarks** (`?tab=bookmarks`, listing saved articles with quick **Read** and **Remove** buttons).
-- `/community` (**Community Portal**) provides **General Forum** (`?scope=community`) and **All Article Talk** (`?scope=articles` with article links and keyword search) tabs, while `/games/:slug/talk` (**Talk** tab next to **Article**) hosts article-specific threads and `/teams/:slug` hosts **Team Talk**. All three spaces share `DiscussionBoard` with Wikipedia-style 1-line scope notice banners; verified users start topics, post replies, pin threads (admins globally, team leads in their Team Talk), or delete their own threads.
+- `/community` (**Community Portal**) provides **General Forum** (`?scope=community`) and **All Article Talk** (`?scope=articles` with article links and keyword search) tabs, while `/games/:slug/talk` (**Talk** tab next to **Article**) hosts article-specific threads and `/teams/:slug` hosts **Team Talk**. All three spaces share `DiscussionBoard` with Wikipedia-style 1-line scope notice banners; verified users start topics, post replies, pin threads (admins globally, team leads in their Team Talk), or delete their own threads. On `/games/:slug/talk` only, unauthenticated Guests can verify a 6-digit email OTP (`POST /api/discussions/guest/request-code` and `/guest/verify-code`) to receive a scoped 2-hour `X-Guest-Token` (`purpose: "guest_talk"`, no `sub` claim so it can never authenticate `requireAuth` routes) and post Article Talk topics or replies with a **Guest** badge. Guest tokens are strictly rejected (`403`) on Community Portal and Team Talk, cannot pin or delete threads, and `guestEmail` is stripped from every API response by `serializeDiscussion`. Both verified users and verified guests can opt into non-blocking email reply notifications (`notifyOnReply`) on Article Talk topics.
 - **Database-Only AI Navigation Assistant** (`AiNavigatorDrawer`, opened from the fixed bottom-right floating **Ask GameVault** launcher on every page or from the sidebar) sends questions to `POST /api/ai/ask`. The backend retrieves only non-archived `Game` and `Genre` records from MongoDB, optionally grounds Gemini (`GEMINI_API_KEY`, `GEMINI_MODEL`) strictly on those records with zero web browsing (`mode: "ai-grounded"`), and falls back cleanly to deterministic database search (`mode: "database-local"`) when no key is set or the upstream request fails.
 - The Main Page displays a Wikipedia **In the news** box (`GET /api/news`) alongside **From today's featured article**, seeded with 5 neutral gaming news items linked to catalog articles.
 
@@ -272,8 +307,10 @@ Stores WikiProject editorial teams that curate assigned articles and run stage-1
 | `GET` | `/api/news` | Public | Lists the latest 6 news items populated with `relatedGame` and `author`. |
 | `POST` | `/api/news` | Admin | Publishes a new item for the Main Page **In the news** box. |
 | `DELETE` | `/api/news/:id` | Admin | Deletes a news item by ID. |
-| `GET` | `/api/discussions` | Public | Lists discussions filtered by `?articleSlug=`, `?teamSlug=`, `?scope=community`, `?scope=articles`, or recent 50, sorted pinned first then newest. |
-| `POST` | `/api/discussions` | Verified User, Admin | Creates a Community Portal, Team Talk (`teamSlug`), or Article Talk (`articleSlug`) thread (`400` if both slugs are sent). |
-| `POST` | `/api/discussions/:id/replies` | Verified User, Admin | Appends a reply to an existing discussion thread. |
-| `PATCH` | `/api/discussions/:id/pin` | Admin, Team Lead (own team) | Toggles a discussion thread's `pinned` state (team leads may pin inside their own Team Talk). |
-| `DELETE` | `/api/discussions/:id` | Author, Admin | Deletes a discussion thread (`403` for other users). |
+| `GET` | `/api/discussions` | Public | Lists discussions filtered by `?articleSlug=`, `?teamSlug=`, `?scope=community`, `?scope=articles`, or recent 50, sorted pinned first then newest (`guestEmail` always stripped; `isGuest` included). |
+| `POST` | `/api/discussions/guest/request-code` | Public | Validates `name` (2 to 40 chars) and `email`, enforces a 60-second cooldown (`429`), upserts a 10-minute `GuestVerification` OTP hash, and sends a 6-digit email via `nodemailer` (returns `devPreviewCode` in non-production console fallback). |
+| `POST` | `/api/discussions/guest/verify-code` | Public | Verifies the 6-digit guest OTP (max 5 failed attempts -> `429`), deletes the challenge record, and returns a 2-hour scoped `{ guestToken, guest: { name, email } }` (`purpose: "guest_talk"`, no `sub`). |
+| `POST` | `/api/discussions` | Verified User, Admin, or Verified Guest (Article Talk only) | Creates a Community Portal, Team Talk (`teamSlug`), or Article Talk (`articleSlug`) thread with optional `notifyOnReply` (`400` if both slugs are sent; `403` if a Guest posts outside Article Talk; strips `guestEmail`). |
+| `POST` | `/api/discussions/:id/replies` | Verified User, Admin, or Verified Guest (Article Talk only) | Appends a reply to an existing discussion thread (`403` if a Guest replies outside Article Talk), sends a non-blocking reply email when `notifyOnReply` is enabled (skipping self-replies), and strips `guestEmail`. |
+| `PATCH` | `/api/discussions/:id/pin` | Admin, Team Lead (own team) | Toggles a discussion thread's `pinned` state (team leads may pin inside their own Team Talk; Guests cannot pin). |
+| `DELETE` | `/api/discussions/:id` | Author, Admin | Deletes a discussion thread (Admins can delete any Guest thread; `403` for non-author users; Guests cannot delete). |
