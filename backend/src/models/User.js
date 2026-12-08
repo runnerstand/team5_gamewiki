@@ -69,6 +69,10 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    bookmarks: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Game' }],
+      default: [],
+    },
   },
   { timestamps: true }
 );

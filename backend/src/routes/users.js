@@ -105,6 +105,55 @@ router.put(
   }
 );
 
+router.get('/me/bookmarks', requireAuth, async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user._id).select('bookmarks').lean();
+    const games = await Game.find({
+      _id: { $in: user?.bookmarks || [] },
+      archived: { $ne: true },
+    })
+      .select('slug title subtitle developer releaseYear genre editorialTeam')
+      .populate('genre', 'name slug')
+      .populate('editorialTeam', 'name slug')
+      .sort({ title: 1 })
+      .lean();
+
+    res.status(200).json(games);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/me/bookmarks/:slug', requireAuth, async (req, res, next) => {
+  try {
+    const game = await Game.findOne({
+      slug: String(req.params.slug || '').toLowerCase(),
+      archived: { $ne: true },
+    })
+      .select('_id slug')
+      .lean();
+
+    if (!game) {
+      return res.status(404).json({ status: 'error', message: 'Article not found' });
+    }
+
+    const gameId = game._id.toString();
+    const alreadyBookmarked =
+      Array.isArray(req.user.bookmarks) &&
+      req.user.bookmarks.some((id) => id.toString() === gameId);
+
+    if (alreadyBookmarked) {
+      await User.updateOne({ _id: req.user._id }, { $pull: { bookmarks: game._id } });
+      return res.status(200).json({ bookmarked: false });
+    }
+
+    await User.updateOne({ _id: req.user._id }, { $addToSet: { bookmarks: game._id } });
+    return res.status(200).json({ bookmarked: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.patch(
   '/:id/role',
   requireAuth,

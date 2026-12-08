@@ -4,6 +4,7 @@ import { body, param } from 'express-validator';
 import Game from '../models/Game.js';
 import Genre from '../models/Genre.js';
 import Team from '../models/Team.js';
+import User from '../models/User.js';
 import Discussion from '../models/Discussion.js';
 import NewsItem from '../models/NewsItem.js';
 import Notification from '../models/Notification.js';
@@ -235,6 +236,12 @@ router.get('/:slug', optionalAuth, async (req, res, next) => {
       }
     }
 
+    const bookmarked = Boolean(
+      req.user &&
+        Array.isArray(req.user.bookmarks) &&
+        req.user.bookmarks.some((id) => id.toString() === game._id.toString())
+    );
+
     res.json({
       ...game.toObject(),
       backlinks,
@@ -242,6 +249,7 @@ router.get('/:slug', optionalAuth, async (req, res, next) => {
       pendingTeamCount,
       pendingAdminCount,
       contributors: Array.from(contributorMap.values()),
+      bookmarked,
     });
   } catch (error) {
     next(error);
@@ -655,6 +663,7 @@ router.delete('/:slug/permanent', requireAuth, requireRole('admin'), async (req,
       Revision.deleteMany({ article: game._id }),
       Discussion.deleteMany({ article: game._id }),
       NewsItem.updateMany({ relatedGame: game._id }, { $set: { relatedGame: null } }),
+      User.updateMany({ bookmarks: game._id }, { $pull: { bookmarks: game._id } }),
     ]);
     await Game.deleteOne({ _id: game._id });
     res.status(200).json({ status: 'ok', message: 'Article permanently deleted' });
