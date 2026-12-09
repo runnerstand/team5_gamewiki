@@ -8,11 +8,17 @@ import revisionRoutes from './routes/revisions.js';
 import genreRoutes from './routes/genres.js';
 import notificationRoutes from './routes/notifications.js';
 import userRoutes from './routes/users.js';
+import aiRoutes from './routes/ai.js';
+import newsRoutes from './routes/news.js';
+import discussionRoutes from './routes/discussions.js';
+import teamRoutes from './routes/teams.js';
+import uploadRoutes, { uploadsDir } from './routes/uploads.js';
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
+app.use('/uploads', express.static(uploadsDir));
 
 app.get('/api/health', (req, res) => {
   res.json({
@@ -28,6 +34,11 @@ app.use('/api/revisions', revisionRoutes);
 app.use('/api/genres', genreRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/ai', aiRoutes);
+app.use('/api/news', newsRoutes);
+app.use('/api/discussions', discussionRoutes);
+app.use('/api/teams', teamRoutes);
+app.use('/api/uploads', uploadRoutes);
 
 app.use((req, res) => {
   res.status(404).json({

@@ -1,10 +1,26 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, isValidElement } from 'react';
 import { Link } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import { renderWikiLinksToMarkdown, slugifyHeading } from '../utils/wikilinks.js';
 
 export const SPOILER_HEADING_PATTERN =
   /\b(?:(?:sub)?plots?|(?:back)?stor(?:y|ies|ylines?)|lore|endings?|narratives?|spoilers?)\b/i;
+
+function extractNodeText(node) {
+  if (node === null || node === undefined || typeof node === 'boolean') {
+    return '';
+  }
+  if (typeof node === 'string' || typeof node === 'number') {
+    return String(node);
+  }
+  if (Array.isArray(node)) {
+    return node.map(extractNodeText).join('');
+  }
+  if (isValidElement(node)) {
+    return extractNodeText(node.props?.children);
+  }
+  return '';
+}
 
 function renderFigureImage({ src, alt }) {
   return (
@@ -22,12 +38,59 @@ function renderParagraph({ node, children }) {
   return <p>{children}</p>;
 }
 
-export function splitMarkdownSections(content) {
+function forEachMarkdownLine(content, onLine) {
   const lines = String(content || '').split(/\r?\n/);
-  const sections = [];
-  let currentHeading = null;
-  let currentLines = [];
+  let fenceChar = '';
   let fenceLength = 0;
+
+  for (const line of lines) {
+    if (fenceLength === 0) {
+      const openFenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+      if (openFenceMatch) {
+        const marker = openFenceMatch[1];
+        const markerChar = marker[0];
+        const rest = line.slice(openFenceMatch[0].length);
+        if (markerChar === '~' || !rest.includes('`')) {
+          fenceChar = markerChar;
+          fenceLength = marker.length;
+          onLine(line, true);
+          continue;
+        }
+      }
+      onLine(line, false);
+      continue;
+    }
+
+    const closeFenceRe = fenceChar === '`' ? /^\s*(`{3,})\s*$/ : /^\s*(~{3,})\s*$/;
+    const closeFenceMatch = line.match(closeFenceRe);
+    if (closeFenceMatch && closeFenceMatch[1].length >= fenceLength) {
+      fenceChar = '';
+      fenceLength = 0;
+    }
+    onLine(line, true);
+  }
+}
+
+function createHeadingIdAllocator() {
+  const seenIds = new Map();
+  let headingCount = 0;
+
+  return function allocateHeadingId(heading) {
+    headingCount += 1;
+    const baseId = slugifyHeading(heading) || `section-${headingCount}`;
+    const count = seenIds.get(baseId) || 0;
+    seenIds.set(baseId, count + 1);
+    return count === 0 ? baseId : `${baseId}-${count + 1}`;
+  };
+}
+
+export function splitMarkdownSections(content) {
+  const sections = [];
+  const allocateHeadingId = createHeadingIdAllocator();
+  let currentHeading = null;
+  let currentId = null;
+  let currentLines = [];
+  let currentSubHeadingIds = {};
   let sectionIndex = 0;
 
   function flushSection() {
@@ -40,71 +103,99 @@ export function splitMarkdownSections(content) {
           id: null,
           body: introText,
           isSpoiler: false,
+          subHeadingIdsByLine: currentSubHeadingIds,
         });
       }
       return;
     }
 
-    const id = slugifyHeading(currentHeading);
     sections.push({
-      key: `${id}-${sectionIndex}`,
+      key: `${currentId}-${sectionIndex}`,
       heading: currentHeading,
-      id,
+      id: currentId,
       body: currentLines.join('\n'),
       isSpoiler: SPOILER_HEADING_PATTERN.test(currentHeading),
+      subHeadingIdsByLine: currentSubHeadingIds,
     });
     sectionIndex += 1;
   }
 
-  for (const line of lines) {
-    const openFenceMatch = fenceLength === 0 ? line.match(/^\s*(`{3,})[^`]*$/) : null;
-    if (openFenceMatch) {
-      fenceLength = openFenceMatch[1].length;
-      currentLines.push(line);
-      continue;
-    }
-
-    if (fenceLength > 0) {
-      const closeFenceMatch = line.match(/^\s*(`{3,})\s*$/);
-      if (closeFenceMatch && closeFenceMatch[1].length >= fenceLength) {
-        fenceLength = 0;
+  forEachMarkdownLine(content, (line, isFenced) => {
+    if (!isFenced && line.startsWith('## ')) {
+      const headingText = line.slice(3).trim();
+      if (headingText) {
+        flushSection();
+        currentHeading = headingText;
+        currentId = allocateHeadingId(headingText);
+        currentLines = [];
+        currentSubHeadingIds = {};
+        return;
       }
-      currentLines.push(line);
-      continue;
     }
 
-    if (line.startsWith('## ')) {
-      flushSection();
-      currentHeading = line.slice(3).trim();
-      currentLines = [];
-    } else {
-      currentLines.push(line);
+    currentLines.push(line);
+    if (!isFenced && line.startsWith('### ')) {
+      const subHeadingText = line.slice(4).trim();
+      if (subHeadingText) {
+        currentSubHeadingIds[currentLines.length] = allocateHeadingId(subHeadingText);
+      }
     }
-  }
+  });
 
   flushSection();
   return sections;
+}
+
+export function extractArticleHeadings(content) {
+  const headings = [];
+  const allocateHeadingId = createHeadingIdAllocator();
+
+  forEachMarkdownLine(content, (line, isFenced) => {
+    if (isFenced) {
+      return;
+    }
+
+    let level = 0;
+    let heading = '';
+    if (line.startsWith('## ')) {
+      level = 2;
+      heading = line.slice(3).trim();
+    } else if (line.startsWith('### ')) {
+      level = 3;
+      heading = line.slice(4).trim();
+    } else {
+      return;
+    }
+
+    if (!heading) {
+      return;
+    }
+
+    const id = allocateHeadingId(heading);
+
+    headings.push({
+      key: `${id}-${headings.length}`,
+      level,
+      heading,
+      id,
+      isSpoiler: SPOILER_HEADING_PATTERN.test(heading),
+    });
+  });
+
+  return headings;
+}
+
+export function hasSpoilerSection(content) {
+  return splitMarkdownSections(content).some((section) => section.isSpoiler);
 }
 
 export default function WikiMarkdown({
   content,
   games = [],
   user,
-  spoilerFree = false,
+  warningLabel = 'Spoiler Warning',
 }) {
-  const [revealedKeys, setRevealedKeys] = useState({});
-
-  useEffect(() => {
-    setRevealedKeys({});
-  }, [spoilerFree]);
-
-  const shieldedComponents = {
-    a: ({ children }) => <span>{children}</span>,
-    img: renderFigureImage,
-    p: renderParagraph,
-  };
-
-  const markdownComponents = {
+  const baseComponents = {
     a: ({ href, children }) => {
       if (!href || !href.startsWith('/games/')) {
         return <a href={href}>{children}</a>;
@@ -112,7 +203,7 @@ export default function WikiMarkdown({
 
       const [pathPart, queryPart] = href.split('?');
       const targetSlug = pathPart.slice('/games/'.length);
-      const exists = games.length === 0 || games.some((entry) => entry.slug === targetSlug);
+      const exists = games.some((entry) => entry.slug === targetSlug);
 
       if (exists) {
         return <Link to={pathPart}>{children}</Link>;
@@ -136,47 +227,41 @@ export default function WikiMarkdown({
   return (
     <>
       {sections.map((section) => {
+        const sectionComponents = {
+          ...baseComponents,
+          h3: ({ node, children }) => {
+            const line = node?.position?.start?.line;
+            const mappedId = line ? section.subHeadingIdsByLine?.[line] : '';
+            const id = mappedId || slugifyHeading(extractNodeText(children));
+            return (
+              <h3 id={id} className="mw-subsection-heading">
+                {children}
+              </h3>
+            );
+          },
+        };
+
         if (section.heading === null) {
           return (
-            <ReactMarkdown key={section.key} components={markdownComponents}>
+            <ReactMarkdown key={section.key} components={sectionComponents}>
               {renderWikiLinksToMarkdown(section.body)}
             </ReactMarkdown>
           );
         }
 
-        const isShielded =
-          spoilerFree &&
-          section.isSpoiler &&
-          Boolean(section.body.trim()) &&
-          !revealedKeys[section.key];
-
         return (
           <Fragment key={section.key}>
             <h2 id={section.id} className="mw-section-heading">
+              {section.isSpoiler && (
+                <>
+                  <span className="mw-inline-warning-tag">[{warningLabel}]</span>{' '}
+                </>
+              )}
               {section.heading}
             </h2>
-            {isShielded ? (
-              <div className="mw-spoiler-box">
-                <div className="mw-spoiler-content" aria-hidden="true" inert="">
-                  <ReactMarkdown components={shieldedComponents}>
-                    {renderWikiLinksToMarkdown(section.body)}
-                  </ReactMarkdown>
-                </div>
-                <div className="mw-spoiler-overlay">
-                  <button
-                    type="button"
-                    className="mw-button mw-spoiler-reveal-btn"
-                    onClick={() => setRevealedKeys((prev) => ({ ...prev, [section.key]: true }))}
-                  >
-                    Spoiler-free mode active — click to reveal this section
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <ReactMarkdown components={markdownComponents}>
-                {renderWikiLinksToMarkdown(section.body)}
-              </ReactMarkdown>
-            )}
+            <ReactMarkdown components={sectionComponents}>
+              {renderWikiLinksToMarkdown(section.body)}
+            </ReactMarkdown>
           </Fragment>
         );
       })}

@@ -15,6 +15,10 @@ export function LoginPage({ games, genres }) {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    document.title = 'Log in - GameVault';
+  }, []);
+
   async function handleSubmit(event) {
     event.preventDefault();
     const trimmedEmail = email.trim();
@@ -42,7 +46,7 @@ export function LoginPage({ games, genres }) {
   return (
     <div className="mw-frame">
       <WikiSidebar games={games} genres={genres} activeGenre="all" />
-      <main className="mw-sheet">
+      <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
           <span className="mw-tab active">Special page</span>
           <Link to="/" className="mw-tab-link">
@@ -107,6 +111,10 @@ export function RegisterPage({ games, genres }) {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    document.title = 'Create account - GameVault';
+  }, []);
+
   async function handleSubmit(event) {
     event.preventDefault();
     const trimmedUsername = username.trim();
@@ -142,7 +150,7 @@ export function RegisterPage({ games, genres }) {
   return (
     <div className="mw-frame">
       <WikiSidebar games={games} genres={genres} activeGenre="all" />
-      <main className="mw-sheet">
+      <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
           <span className="mw-tab active">Special page</span>
           <Link to="/" className="mw-tab-link">
@@ -220,6 +228,10 @@ export function VerifyEmailPage({ games, genres }) {
   const [resending, setResending] = useState(false);
 
   useEffect(() => {
+    document.title = 'Verify email - GameVault';
+  }, []);
+
+  useEffect(() => {
     if (location.state?.devPreviewCode) {
       setDevCode(location.state.devPreviewCode);
     }
@@ -266,7 +278,7 @@ export function VerifyEmailPage({ games, genres }) {
     return (
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" />
-        <main className="mw-sheet">
+        <main id="main-content" className="mw-sheet">
           <div className="mw-empty-state">Checking session...</div>
         </main>
       </div>
@@ -277,7 +289,7 @@ export function VerifyEmailPage({ games, genres }) {
     return (
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" />
-        <main className="mw-sheet">
+        <main id="main-content" className="mw-sheet">
           <div className="mw-tabs">
             <span className="mw-tab active">Special page</span>
             <Link to="/" className="mw-tab-link">
@@ -302,7 +314,7 @@ export function VerifyEmailPage({ games, genres }) {
     return (
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" />
-        <main className="mw-sheet">
+        <main id="main-content" className="mw-sheet">
           <div className="mw-tabs">
             <span className="mw-tab active">Special page</span>
             <Link to="/" className="mw-tab-link">
@@ -326,7 +338,7 @@ export function VerifyEmailPage({ games, genres }) {
   return (
     <div className="mw-frame">
       <WikiSidebar games={games} genres={genres} activeGenre="all" />
-      <main className="mw-sheet">
+      <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
           <span className="mw-tab active">Special page</span>
           <Link to="/" className="mw-tab-link">

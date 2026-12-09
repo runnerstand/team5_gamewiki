@@ -5,6 +5,7 @@ export function populateGame(gameId) {
   return Game.findById(gameId)
     .populate('genre', 'name slug')
     .populate('author', 'username role')
+    .populate('editorialTeam', 'name slug')
     .populate('currentRevision');
 }
 

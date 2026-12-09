@@ -1,9 +1,38 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import CoverImageModal, { isValidCoverUrl } from '../components/CoverImageModal.jsx';
+import EditConflictBox from '../components/EditConflictBox.jsx';
+import TagSelectBox from '../components/TagSelectBox.jsx';
+import VisualEditorToolbar from '../components/VisualEditorToolbar.jsx';
 import WikiMarkdown from '../components/WikiMarkdown.jsx';
 import WikiSidebar from '../components/WikiSidebar.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { usePreferences } from '../context/PreferencesContext.jsx';
 import { apiFetch } from '../lib/api.js';
+
+const STANDARD_PLATFORMS = [
+  'PC',
+  'PlayStation 5',
+  'PlayStation 4',
+  'PlayStation 3',
+  'Xbox Series X/S',
+  'Xbox One',
+  'Xbox 360',
+  'Nintendo Switch',
+  'NES',
+  'SNES',
+  'iOS',
+  'Android',
+];
+
+const STANDARD_MODES = [
+  'Single-player',
+  'Multiplayer',
+  'Cooperative multiplayer',
+  'MMO',
+];
+
+const HISTORY_LIMIT = 60;
 
 const EMPTY_FORM = {
   title: '',
@@ -14,28 +43,42 @@ const EMPTY_FORM = {
   composer: '',
   releaseYear: '2024',
   genre: '',
-  platforms: '',
+  selectedPlatforms: [],
   engine: '',
-  modes: '',
+  selectedModes: [],
   coverImage: '',
   coverCaption: '',
+  hasSpoilers: false,
   summary: '',
   content: '',
   editSummary: '',
 };
 
-function isValidHttpUrl(value) {
-  const trimmed = String(value || '').trim();
-  if (!trimmed) return false;
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
+function normalizeTagList(rawItems, standardOptions) {
+  const standardLookup = new Map(standardOptions.map((item) => [item.toLowerCase(), item]));
+  const seen = new Set();
+  const result = [];
+
+  for (const raw of rawItems) {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(standardLookup.get(key) || trimmed);
   }
+
+  return result;
+}
+
+function parseModesString(modesValue) {
+  if (!modesValue) return [];
+  const rawParts = Array.isArray(modesValue) ? modesValue : String(modesValue).split(',');
+  return normalizeTagList(rawParts, STANDARD_MODES);
 }
 
 function mapGameToForm(game) {
+  const rawPlatforms = Array.isArray(game.platforms) ? game.platforms : [];
   return {
     title: game.title || '',
     subtitle: game.subtitle || '',
@@ -45,11 +88,12 @@ function mapGameToForm(game) {
     composer: game.composer || '',
     releaseYear: String(game.releaseYear || ''),
     genre: game.genre?._id || '',
-    platforms: Array.isArray(game.platforms) ? game.platforms.join(', ') : '',
+    selectedPlatforms: normalizeTagList(rawPlatforms, STANDARD_PLATFORMS),
     engine: game.engine || '',
-    modes: game.modes || '',
+    selectedModes: parseModesString(game.modes),
     coverImage: game.coverImage || '',
     coverCaption: game.coverCaption || '',
+    hasSpoilers: Boolean(game.hasSpoilers),
     summary: game.summary || '',
     content: game.content || '',
     editSummary: '',
@@ -64,8 +108,8 @@ function validateForm(form, isEdit) {
     return 'Release year must be an integer between 1950 and 2100.';
   }
   if (!form.genre) return 'Genre is required.';
-  if (form.coverImage.trim() && !isValidHttpUrl(form.coverImage)) {
-    return 'Cover image must be a valid http:// or https:// URL.';
+  if (form.coverImage.trim() && !isValidCoverUrl(form.coverImage)) {
+    return 'Cover image must be an uploaded image or a valid http:// or https:// URL.';
   }
   if (form.coverCaption.trim().length > 200) {
     return 'Cover caption must be at most 200 characters.';
@@ -84,13 +128,24 @@ function validateForm(form, isEdit) {
   return '';
 }
 
-export default function ArticleEditorPage({ games, genres, onArticlesChanged }) {
+function stripInlineMarkdown(text) {
+  return text
+    .replace(/^(#{1,6})\s+/gm, '')
+    .replace(/^(\s*)(?:[-*+]|\d+\.)\s+/gm, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/~~([^~]+)~~/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1');
+}
+
+export default function ArticleEditorPage({ games = [], genres, onArticlesChanged }) {
   const { slug } = useParams();
   const [searchParams] = useSearchParams();
   const isEdit = Boolean(slug);
   const initialTitle = isEdit ? '' : searchParams.get('title') || '';
   const navigate = useNavigate();
   const { user, authLoading } = useAuth();
+  const { t } = usePreferences();
 
   const [form, setForm] = useState(EMPTY_FORM);
   const [genreList, setGenreList] = useState([]);
@@ -102,11 +157,33 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [conflict, setConflict] = useState(null);
-  const [previewFailed, setPreviewFailed] = useState(false);
+
+  const [undoStack, setUndoStack] = useState([]);
+  const [redoStack, setRedoStack] = useState([]);
+
+  const contentTextareaRef = useRef(null);
+  const pendingSelectionRef = useRef(null);
+  const savedSelectionRef = useRef(null);
 
   useEffect(() => {
-    setPreviewFailed(false);
-  }, [form.coverImage]);
+    document.title = isEdit
+      ? `Editing ${form.title || slug} - GameVault`
+      : 'Create article - GameVault';
+  }, [isEdit, form.title, slug]);
+
+  useEffect(() => {
+    if (!pendingSelectionRef.current) {
+      return;
+    }
+    const { start, end } = pendingSelectionRef.current;
+    pendingSelectionRef.current = null;
+    const textarea = contentTextareaRef.current;
+    if (!textarea) {
+      return;
+    }
+    textarea.focus();
+    textarea.setSelectionRange(start, end);
+  }, [form.content]);
 
   useEffect(() => {
     if (authLoading || !user) {
@@ -115,12 +192,15 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
 
     let active = true;
     setLoading(true);
+    setForm(EMPTY_FORM);
     setLoadError('');
     setError('');
     setNotice('');
     setConflict(null);
     setPreviewMode(false);
     setBaseVersion(1);
+    setUndoStack([]);
+    setRedoStack([]);
 
     const requests = [apiFetch('/genres')];
     if (isEdit) {
@@ -145,6 +225,7 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
       })
       .catch((err) => {
         if (!active) return;
+        setForm(EMPTY_FORM);
         setLoadError(err.message);
         setLoading(false);
       });
@@ -158,6 +239,207 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
     return (event) => {
       setForm((prev) => ({ ...prev, [field]: event.target.value }));
     };
+  }
+
+  function commitContentChange(nextContent, nextSelection = null) {
+    if (nextContent === form.content) {
+      return;
+    }
+    setUndoStack((prev) => [...prev.slice(-(HISTORY_LIMIT - 1)), form.content]);
+    setRedoStack([]);
+    if (nextSelection) {
+      pendingSelectionRef.current = nextSelection;
+    }
+    setForm((prev) => ({ ...prev, content: nextContent }));
+  }
+
+  function handleContentChange(event) {
+    commitContentChange(event.target.value);
+  }
+
+  function handleUndo() {
+    if (undoStack.length === 0) {
+      return;
+    }
+    const previousContent = undoStack[undoStack.length - 1];
+    setUndoStack((prev) => prev.slice(0, -1));
+    setRedoStack((prev) => [...prev.slice(-(HISTORY_LIMIT - 1)), form.content]);
+    setForm((prev) => ({ ...prev, content: previousContent }));
+    contentTextareaRef.current?.focus();
+  }
+
+  function handleRedo() {
+    if (redoStack.length === 0) {
+      return;
+    }
+    const nextContent = redoStack[redoStack.length - 1];
+    setRedoStack((prev) => prev.slice(0, -1));
+    setUndoStack((prev) => [...prev.slice(-(HISTORY_LIMIT - 1)), form.content]);
+    setForm((prev) => ({ ...prev, content: nextContent }));
+    contentTextareaRef.current?.focus();
+  }
+
+  function getSelectionBounds() {
+    const textarea = contentTextareaRef.current;
+    const currentValue = form.content;
+    if (!textarea) {
+      return { start: currentValue.length, end: currentValue.length };
+    }
+    return {
+      start: textarea.selectionStart ?? currentValue.length,
+      end: textarea.selectionEnd ?? currentValue.length,
+    };
+  }
+
+  function insertMarkdownSyntax(before, after = '', placeholder = '', requireLineStart = false) {
+    const currentValue = form.content;
+    const { start, end } = getSelectionBounds();
+    const selected = currentValue.slice(start, end);
+    const linePrefix =
+      requireLineStart && start > 0 && currentValue[start - 1] !== '\n' ? '\n' : '';
+    const inner = selected || placeholder;
+    const fullBefore = `${linePrefix}${before}`;
+    const insertion = `${fullBefore}${inner}${after}`;
+    const nextValue = currentValue.slice(0, start) + insertion + currentValue.slice(end);
+    const cursorStart = start + fullBefore.length;
+    const cursorEnd = cursorStart + inner.length;
+
+    commitContentChange(nextValue, { start: cursorStart, end: cursorEnd });
+  }
+
+  function applyHeading(level) {
+    const currentValue = form.content;
+    const { start, end } = getSelectionBounds();
+    const lineStart = start === 0 ? 0 : currentValue.lastIndexOf('\n', start - 1) + 1;
+    const rawLineEnd = currentValue.indexOf('\n', end);
+    const lineEnd = rawLineEnd === -1 ? currentValue.length : rawLineEnd;
+    const block = currentValue.slice(lineStart, lineEnd);
+    const lines = block.split('\n');
+    const prefix = level > 0 ? `${'#'.repeat(level)} ` : '';
+    const placeholder = level === 2 ? 'Section heading' : level === 3 ? 'Subsection heading' : '';
+
+    let nextBlock;
+    let cursorStart;
+    let cursorEnd;
+
+    if (lines.length === 1 && !lines[0].trim() && level > 0) {
+      nextBlock = `${prefix}${placeholder}`;
+      cursorStart = lineStart + prefix.length;
+      cursorEnd = cursorStart + placeholder.length;
+    } else {
+      const transformed = lines.map((line) => {
+        const cleaned = line.replace(/^#{1,6}\s*/, '');
+        return prefix ? `${prefix}${cleaned}` : cleaned;
+      });
+      nextBlock = transformed.join('\n');
+      cursorStart = lineStart;
+      cursorEnd = lineStart + nextBlock.length;
+    }
+
+    const nextValue = currentValue.slice(0, lineStart) + nextBlock + currentValue.slice(lineEnd);
+    commitContentChange(nextValue, { start: cursorStart, end: cursorEnd });
+  }
+
+  function applyList(kind) {
+    const currentValue = form.content;
+    const { start, end } = getSelectionBounds();
+    const lineStart = start === 0 ? 0 : currentValue.lastIndexOf('\n', start - 1) + 1;
+    const rawLineEnd = currentValue.indexOf('\n', end);
+    const lineEnd = rawLineEnd === -1 ? currentValue.length : rawLineEnd;
+    const block = currentValue.slice(lineStart, lineEnd);
+    const lines = block.split('\n');
+
+    let nextBlock;
+    let cursorStart;
+    let cursorEnd;
+
+    if (lines.length === 1 && !lines[0].trim()) {
+      const marker = kind === 'numbered' ? '1. ' : '- ';
+      const placeholder = 'List item';
+      nextBlock = `${marker}${placeholder}`;
+      cursorStart = lineStart + marker.length;
+      cursorEnd = cursorStart + placeholder.length;
+    } else {
+      let itemIndex = 0;
+      const transformed = lines.map((line) => {
+        const cleaned = line.replace(/^(\s*)(?:[-*+]|\d+\.)\s+/, '$1');
+        itemIndex += 1;
+        const marker = kind === 'numbered' ? `${itemIndex}. ` : '- ';
+        return `${marker}${cleaned}`;
+      });
+      nextBlock = transformed.join('\n');
+      cursorStart = lineStart;
+      cursorEnd = lineStart + nextBlock.length;
+    }
+
+    const nextValue = currentValue.slice(0, lineStart) + nextBlock + currentValue.slice(lineEnd);
+    commitContentChange(nextValue, { start: cursorStart, end: cursorEnd });
+  }
+
+  function handleClearFormatting() {
+    const currentValue = form.content;
+    const { start, end } = getSelectionBounds();
+    let rangeStart = start;
+    let rangeEnd = end;
+
+    if (rangeStart === rangeEnd) {
+      rangeStart = start === 0 ? 0 : currentValue.lastIndexOf('\n', start - 1) + 1;
+      const rawLineEnd = currentValue.indexOf('\n', end);
+      rangeEnd = rawLineEnd === -1 ? currentValue.length : rawLineEnd;
+    }
+
+    const targetSlice = currentValue.slice(rangeStart, rangeEnd);
+    const cleaned = stripInlineMarkdown(targetSlice);
+    const nextValue = currentValue.slice(0, rangeStart) + cleaned + currentValue.slice(rangeEnd);
+    commitContentChange(nextValue, { start: rangeStart, end: rangeStart + cleaned.length });
+  }
+
+  function handlePrepareLinkPicker() {
+    const bounds = getSelectionBounds();
+    savedSelectionRef.current = bounds;
+    return form.content.slice(bounds.start, bounds.end).trim();
+  }
+
+  function handleInsertWikiLink(targetTitle) {
+    const cleanTarget = String(targetTitle || '').trim();
+    if (!cleanTarget) {
+      return;
+    }
+    const currentValue = form.content;
+    const { start, end } = savedSelectionRef.current || getSelectionBounds();
+    savedSelectionRef.current = null;
+    const selected = currentValue.slice(start, end);
+    const trimmedSelected = selected.trim();
+    const insertion =
+      trimmedSelected && trimmedSelected.toLowerCase() !== cleanTarget.toLowerCase()
+        ? `[[${cleanTarget}|${trimmedSelected}]]`
+        : `[[${cleanTarget}]]`;
+
+    const nextValue = currentValue.slice(0, start) + insertion + currentValue.slice(end);
+    const cursorEnd = start + insertion.length;
+    commitContentChange(nextValue, { start: cursorEnd, end: cursorEnd });
+  }
+
+  function handleTextareaKeyDown(event) {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) {
+      return;
+    }
+    const lowerKey = event.key.toLowerCase();
+    if (lowerKey === 'b') {
+      event.preventDefault();
+      insertMarkdownSyntax('**', '**', 'bold text');
+    } else if (lowerKey === 'i') {
+      event.preventDefault();
+      insertMarkdownSyntax('*', '*', 'italic text');
+    }
+  }
+
+  function handleChangeCover({ coverImage, coverCaption }) {
+    setForm((prev) => ({
+      ...prev,
+      coverImage,
+      coverCaption,
+    }));
   }
 
   function handleReloadLatestVersion() {
@@ -178,6 +460,8 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
     setBaseVersion(conflict.serverVersion);
     setConflict(null);
     setPreviewMode(false);
+    setUndoStack([]);
+    setRedoStack([]);
     setError('');
     setNotice(`Loaded server revision v${conflict.serverVersion} into the editor.`);
   }
@@ -190,6 +474,9 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
       return;
     }
 
+    const platforms = normalizeTagList(form.selectedPlatforms, STANDARD_PLATFORMS);
+    const modes = normalizeTagList(form.selectedModes, STANDARD_MODES).join(', ');
+
     const payload = {
       title: form.title.trim(),
       subtitle: form.subtitle.trim(),
@@ -199,14 +486,12 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
       composer: form.composer.trim(),
       releaseYear: Number(form.releaseYear),
       genre: form.genre,
-      platforms: form.platforms
-        .split(',')
-        .map((item) => item.trim())
-        .filter(Boolean),
+      platforms,
       engine: form.engine.trim(),
-      modes: form.modes.trim(),
+      modes,
       coverImage: form.coverImage.trim(),
       coverCaption: form.coverCaption.trim(),
+      hasSpoilers: Boolean(form.hasSpoilers),
       summary: form.summary.trim(),
       content: form.content,
     };
@@ -233,9 +518,7 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
           return;
         }
 
-        setNotice(
-          'Your edit has been submitted to the admin review queue and will appear live once approved.'
-        );
+        setNotice(result.message || 'Your edit has been submitted for review.');
         setForm((prev) => ({ ...prev, editSummary: '' }));
       } else {
         const result = await apiFetch('/games', {
@@ -266,7 +549,7 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
     return (
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" />
-        <main className="mw-sheet">
+        <main id="main-content" className="mw-sheet">
           <div className="mw-empty-state">Checking session...</div>
         </main>
       </div>
@@ -277,7 +560,7 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
     return (
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" />
-        <main className="mw-sheet">
+        <main id="main-content" className="mw-sheet">
           <div className="mw-tabs">
             <span className="mw-tab active">Edit</span>
             <Link to="/" className="mw-tab-link">
@@ -298,15 +581,14 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
     );
   }
 
-  const trimmedCoverImage = form.coverImage.trim();
-  const hasValidCoverUrl = isValidHttpUrl(trimmedCoverImage);
-
   return (
     <div className="mw-frame">
       <WikiSidebar games={games} genres={genres} activeGenre="all" />
-      <main className="mw-sheet">
+      <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
-          <span className="mw-tab active">{isEdit ? `Editing ${form.title || slug}` : 'New article'}</span>
+          <span className="mw-tab active">
+            {isEdit ? `Editing ${form.title || slug}` : 'New article'}
+          </span>
           <div className="mw-tabs-group">
             {isEdit && (
               <Link to={`/games/${slug}`} className="mw-tab-link">
@@ -338,71 +620,12 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
           </div>
         ) : (
           <>
-            {conflict && (
-              <section className="mw-message-box mw-warning-box" role="alert">
-                <h2 className="mw-conflict-heading">
-                  {conflict.reapplied
-                    ? `Base version updated to v${conflict.serverVersion} — merge and save below`
-                    : `Edit conflict (server is at version ${conflict.serverVersion})`}
-                </h2>
-                <p>
-                  Someone else saved a newer revision while you were editing. Compare your unsaved
-                  text with the latest server copy before saving.
-                </p>
-                <div className="mw-conflict-grid">
-                  <div className="mw-conflict-pane">
-                    <h3>Latest saved version on server (v{conflict.serverVersion})</h3>
-                    <p className="mw-conflict-meta">
-                      Title: {conflict.serverGame.title} &middot; Developer:{' '}
-                      {conflict.serverGame.developer} &middot; Genre:{' '}
-                      {conflict.serverGame.genre?.name} &middot; Year:{' '}
-                      {conflict.serverGame.releaseYear}
-                    </p>
-                    <p className="mw-conflict-meta">
-                      Summary: {conflict.serverGame.summary}
-                    </p>
-                    <textarea
-                      readOnly
-                      rows={10}
-                      className="mw-conflict-textarea"
-                      value={conflict.serverGame.content}
-                    />
-                  </div>
-                  <div className="mw-conflict-pane">
-                    <h3>Your unsaved text</h3>
-                    <p className="mw-conflict-meta">
-                      Title: {form.title} &middot; Developer: {form.developer} &middot; Year:{' '}
-                      {form.releaseYear}
-                    </p>
-                    <p className="mw-conflict-meta">Summary: {form.summary}</p>
-                    <textarea
-                      readOnly
-                      rows={10}
-                      className="mw-conflict-textarea"
-                      value={form.content}
-                    />
-                  </div>
-                </div>
-                <div className="mw-form-actions">
-                  {!conflict.reapplied && (
-                    <button
-                      type="button"
-                      className="mw-button mw-button-primary"
-                      onClick={handleReloadLatestVersion}
-                    >
-                      Reload latest version and re-apply
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="mw-button"
-                    onClick={handleLoadServerCopy}
-                  >
-                    Discard my edits and load server copy
-                  </button>
-                </div>
-              </section>
-            )}
+            <EditConflictBox
+              conflict={conflict}
+              form={form}
+              onReloadLatest={handleReloadLatestVersion}
+              onLoadServerCopy={handleLoadServerCopy}
+            />
 
             {notice && (
               <div className="mw-message-box mw-notice-box" role="status">
@@ -500,7 +723,12 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
 
                   <div className="mw-form-field">
                     <label htmlFor="ed-genre">Genre *</label>
-                    <select id="ed-genre" value={form.genre} onChange={updateField('genre')}>
+                    <select
+                      id="ed-genre"
+                      className="mw-select-box"
+                      value={form.genre}
+                      onChange={updateField('genre')}
+                    >
                       <option value="">Select genre</option>
                       {genreList.map((g) => (
                         <option key={g._id} value={g._id}>
@@ -508,17 +736,6 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
                         </option>
                       ))}
                     </select>
-                  </div>
-
-                  <div className="mw-form-field">
-                    <label htmlFor="ed-platforms">Platforms (comma-separated)</label>
-                    <input
-                      id="ed-platforms"
-                      type="text"
-                      value={form.platforms}
-                      onChange={updateField('platforms')}
-                      placeholder="PC, PlayStation 5, Nintendo Switch"
-                    />
                   </div>
 
                   <div className="mw-form-field">
@@ -531,61 +748,35 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
                     />
                   </div>
 
-                  <div className="mw-form-field">
-                    <label htmlFor="ed-modes">Modes</label>
-                    <input
-                      id="ed-modes"
-                      type="text"
-                      value={form.modes}
-                      onChange={updateField('modes')}
-                      placeholder="Single-player, multiplayer"
-                    />
-                  </div>
+                  <TagSelectBox
+                    id="ed-platforms"
+                    label="Platforms"
+                    options={STANDARD_PLATFORMS}
+                    selected={form.selectedPlatforms}
+                    onChange={(next) => setForm((prev) => ({ ...prev, selectedPlatforms: next }))}
+                    placeholder="Select platforms..."
+                    customPlaceholder="Add other platform..."
+                    addButtonLabel="Add"
+                  />
 
-                  <div className="mw-form-field">
-                    <label htmlFor="ed-cover-image">Cover image URL</label>
-                    <input
-                      id="ed-cover-image"
-                      type="url"
-                      value={form.coverImage}
-                      onChange={updateField('coverImage')}
-                      placeholder="https://..."
-                    />
-                  </div>
-
-                  <div className="mw-form-field">
-                    <label htmlFor="ed-cover-caption">Cover caption</label>
-                    <input
-                      id="ed-cover-caption"
-                      type="text"
-                      maxLength={200}
-                      value={form.coverCaption}
-                      onChange={updateField('coverCaption')}
-                      placeholder="e.g. North American cover art"
-                    />
-                  </div>
+                  <TagSelectBox
+                    id="ed-modes"
+                    label="Modes"
+                    options={STANDARD_MODES}
+                    selected={form.selectedModes}
+                    onChange={(next) => setForm((prev) => ({ ...prev, selectedModes: next }))}
+                    placeholder="Select modes..."
+                    customPlaceholder="Add other mode..."
+                    addButtonLabel="Add"
+                  />
                 </div>
 
-                {hasValidCoverUrl && (
-                  <div className="mw-cover-preview">
-                    {previewFailed ? (
-                      <p className="mw-cover-preview-error">
-                        Could not load cover image preview from that URL.
-                      </p>
-                    ) : (
-                      <figure className="mw-cover-preview-figure">
-                        <img
-                          src={trimmedCoverImage}
-                          alt={form.coverCaption.trim() || form.title.trim() || 'Cover preview'}
-                          onError={() => setPreviewFailed(true)}
-                        />
-                        {form.coverCaption.trim() && (
-                          <figcaption>{form.coverCaption.trim()}</figcaption>
-                        )}
-                      </figure>
-                    )}
-                  </div>
-                )}
+                <CoverImageModal
+                  coverImage={form.coverImage}
+                  coverCaption={form.coverCaption}
+                  articleTitle={form.title}
+                  onChangeCover={handleChangeCover}
+                />
 
                 <div className="mw-form-field">
                   <label htmlFor="ed-summary">Lead summary * (max 500 characters)</label>
@@ -597,15 +788,22 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
                     onChange={updateField('summary')}
                   />
                 </div>
+
+                <label className="mw-checkbox-field" htmlFor="ed-has-spoilers">
+                  <input
+                    id="ed-has-spoilers"
+                    type="checkbox"
+                    checked={form.hasSpoilers}
+                    onChange={(event) =>
+                      setForm((prev) => ({ ...prev, hasSpoilers: event.target.checked }))
+                    }
+                  />
+                  <span>Contains major plot or ending spoilers</span>
+                </label>
               </fieldset>
 
               <fieldset className="mw-fieldset">
                 <legend>Article body (Markdown and [[Wikilinks]])</legend>
-                <p className="mw-editor-hint">
-                  Embed captioned images with <code>![Caption](https://...)</code>. Maintain a
-                  neutral, factual encyclopedic tone with no gameplay walkthroughs or strategy
-                  guides.
-                </p>
                 <div className="mw-editor-tabs">
                   <button
                     type="button"
@@ -625,29 +823,44 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
 
                 {previewMode ? (
                   <div className="mw-preview-box mw-article-section">
-                    <WikiMarkdown
-                      content={form.content}
-                      games={games}
-                      user={user}
-                      spoilerFree={false}
-                    />
+                    <WikiMarkdown content={form.content} games={games} user={user} />
                   </div>
                 ) : (
-                  <textarea
-                    id="ed-content"
-                    rows={14}
-                    className="mw-editor-textarea"
-                    value={form.content}
-                    onChange={updateField('content')}
-                    placeholder={
-                      '## Gameplay\n\nWrite article sections in Markdown. Link other articles using [[Title]].'
-                    }
-                  />
+                  <>
+                    <VisualEditorToolbar
+                      games={games}
+                      canUndo={undoStack.length > 0}
+                      canRedo={redoStack.length > 0}
+                      onUndo={handleUndo}
+                      onRedo={handleRedo}
+                      onApplyHeading={applyHeading}
+                      onWrapInline={insertMarkdownSyntax}
+                      onClearFormatting={handleClearFormatting}
+                      onOpenLinkPicker={handlePrepareLinkPicker}
+                      onInsertWikiLink={handleInsertWikiLink}
+                      onApplyList={applyList}
+                      onInsertSnippet={insertMarkdownSyntax}
+                    />
+
+                    <p className="mw-editor-hint">
+                      Maintain a neutral, factual encyclopedic tone documenting gameplay systems,
+                      development history, and reception with no walkthroughs or strategy guides.
+                    </p>
+
+                    <textarea
+                      ref={contentTextareaRef}
+                      id="ed-content"
+                      rows={14}
+                      className="mw-editor-textarea"
+                      value={form.content}
+                      onChange={handleContentChange}
+                      onKeyDown={handleTextareaKeyDown}
+                      placeholder={
+                        '## Gameplay\n\nWrite article sections in Markdown. Link other articles using [[Title]].'
+                      }
+                    />
+                  </>
                 )}
-                <p className="mw-editor-hint">
-                  Headings matching ## Plot, ## Lore, or ## Setting and plot are automatically
-                  protected in Spoiler-free mode.
-                </p>
               </fieldset>
 
               {isEdit && (
@@ -679,7 +892,7 @@ export default function ArticleEditorPage({ games, genres, onArticlesChanged }) 
                       : 'Create article'}
                 </button>
                 <Link to={isEdit ? `/games/${slug}` : '/'} className="mw-button">
-                  Cancel
+                  {t('cancelLabel')}
                 </Link>
               </div>
             </form>

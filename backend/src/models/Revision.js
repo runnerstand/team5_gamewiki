@@ -28,9 +28,18 @@ const revisionSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['pending', 'approved', 'rejected'],
-      default: 'pending',
+      enum: ['pending_team', 'pending_admin', 'pending', 'approved', 'rejected'],
+      default: 'pending_admin',
       index: true,
+    },
+    teamReviewedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    teamReviewedAt: {
+      type: Date,
+      default: null,
     },
     reviewedBy: {
       type: mongoose.Schema.Types.ObjectId,

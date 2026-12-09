@@ -8,6 +8,9 @@ const NOTIFICATION_BADGES = {
   revision_approved: { label: 'Approved', className: 'mw-status-badge mw-status-approved' },
   revision_rejected: { label: 'Rejected', className: 'mw-status-badge mw-status-rejected' },
   account_status: { label: 'Account', className: 'mw-status-badge mw-status-account' },
+  team_review_requested: { label: 'Team review', className: 'mw-status-badge mw-status-pending' },
+  team_forwarded: { label: 'Forwarded', className: 'mw-status-badge mw-status-account' },
+  team_membership: { label: 'Team', className: 'mw-status-badge mw-status-account' },
 };
 
 function formatTimestamp(iso) {
@@ -34,6 +37,10 @@ export default function NotificationsPage({ games, genres }) {
       setLoading(false);
     }
   }, [setUnreadNotifications]);
+
+  useEffect(() => {
+    document.title = 'Notifications - GameVault';
+  }, []);
 
   useEffect(() => {
     if (authLoading || !user?._id) {
@@ -78,7 +85,7 @@ export default function NotificationsPage({ games, genres }) {
     return (
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" />
-        <main className="mw-sheet">
+        <main id="main-content" className="mw-sheet">
           <div className="mw-empty-state">Checking session...</div>
         </main>
       </div>
@@ -89,7 +96,7 @@ export default function NotificationsPage({ games, genres }) {
     return (
       <div className="mw-frame">
         <WikiSidebar games={games} genres={genres} activeGenre="all" />
-        <main className="mw-sheet">
+        <main id="main-content" className="mw-sheet">
           <div className="mw-tabs">
             <span className="mw-tab active">Special page</span>
             <Link to="/" className="mw-tab-link">
@@ -113,7 +120,7 @@ export default function NotificationsPage({ games, genres }) {
   return (
     <div className="mw-frame">
       <WikiSidebar games={games} genres={genres} activeGenre="all" />
-      <main className="mw-sheet">
+      <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
           <span className="mw-tab active">Special page</span>
           <Link to="/" className="mw-tab-link">

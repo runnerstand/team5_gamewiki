@@ -2,6 +2,7 @@ import express from 'express';
 import { body, param } from 'express-validator';
 import Game from '../models/Game.js';
 import Genre from '../models/Genre.js';
+import Revision from '../models/Revision.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { handleValidation } from '../middleware/validate.js';
 import { slugify } from '../utils/wikilinks.js';
@@ -108,11 +109,14 @@ router.delete(
         return res.status(404).json({ status: 'error', message: 'Genre not found' });
       }
 
-      const inUse = await Game.exists({ genre: genre._id });
-      if (inUse) {
+      const [inUseByGame, inUseByRevision] = await Promise.all([
+        Game.exists({ genre: genre._id }),
+        Revision.exists({ genre: genre._id }),
+      ]);
+      if (inUseByGame || inUseByRevision) {
         return res.status(409).json({
           status: 'error',
-          message: 'Cannot delete genre referenced by existing games',
+          message: 'Cannot delete a genre still referenced by articles or revision history',
         });
       }
 

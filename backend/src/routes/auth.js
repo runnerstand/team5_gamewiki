@@ -30,6 +30,10 @@ async function issueVerificationToken() {
   };
 }
 
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function getPreviewField(mail) {
   return process.env.NODE_ENV !== 'production' && mail.previewCode
     ? { devPreviewCode: mail.previewCode }
@@ -54,7 +58,9 @@ router.post(
   async (req, res, next) => {
     try {
       const { username, email, password } = req.body;
-      const existing = await User.findOne({ $or: [{ email }, { username }] });
+      const existing = await User.findOne({
+        $or: [{ email }, { username: new RegExp(`^${escapeRegex(username)}$`, 'i') }],
+      });
       if (existing) {
         return res.status(409).json({
           status: 'error',
@@ -209,6 +215,11 @@ router.post(
           status: 'error',
           message: 'Account temporarily locked due to failed attempts',
         });
+      }
+
+      if (user.lockUntil && user.lockUntil.getTime() <= Date.now()) {
+        user.failedLoginAttempts = 0;
+        user.lockUntil = null;
       }
 
       const matched = await bcrypt.compare(password, user.password);
