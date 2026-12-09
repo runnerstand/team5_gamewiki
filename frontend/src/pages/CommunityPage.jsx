@@ -146,6 +146,22 @@ export default function CommunityPage({ games = [], genres = [] }) {
     ? t('talkPageTitle', { title: article?.title || slug })
     : t('communityPortal');
   const isAdmin = user?.role === 'admin';
+  const canEdit =
+    typeof article?.canEdit === 'boolean'
+      ? article.canEdit
+      : Boolean(
+          user &&
+            user.isVerified &&
+            (user.role === 'admin' || article?.editPolicy === 'open')
+        );
+  const isProtectedPolicy =
+    article?.editPolicy === 'admin_locked' || article?.editPolicy === 'team_only';
+  const protectionHint =
+    article?.editPolicy === 'admin_locked'
+      ? t('adminLockedHint')
+      : article?.editPolicy === 'team_only'
+        ? t('semiProtectedHint')
+        : '';
   const showArticleTalkTab = !isTalkPage && portalTab === 'talk';
   const searchNeedle = talkSearch.trim().toLowerCase();
   const visibleThreads =
@@ -181,9 +197,42 @@ export default function CommunityPage({ games = [], genres = [] }) {
               <Link to={`/games/${slug}`} className="mw-tab-link">
                 {t('readTab')}
               </Link>
-              {user && (
+              {canEdit ? (
                 <Link to={`/games/${slug}/edit`} className="mw-tab-link">
                   {t('editTab')}
+                </Link>
+              ) : (
+                <Link
+                  to={`/games/${slug}?view=source`}
+                  className={isProtectedPolicy ? 'mw-tab-link mw-tab-protected' : 'mw-tab-link'}
+                  title={protectionHint || undefined}
+                >
+                  {isProtectedPolicy && (
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      aria-hidden="true"
+                      className="mw-lock-icon"
+                    >
+                      <rect
+                        x="3"
+                        y="7"
+                        width="10"
+                        height="7"
+                        rx="1.2"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                      />
+                      <path
+                        d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                      />
+                    </svg>
+                  )}
+                  <span>{t('viewSourceTab')}</span>
                 </Link>
               )}
               <Link to={`/games/${slug}/history`} className="mw-tab-link">

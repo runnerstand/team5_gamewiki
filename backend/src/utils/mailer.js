@@ -26,13 +26,33 @@ async function sendMail({ to, subject, text, html, consoleLabel }) {
       },
     });
 
-    await transporter.sendMail({
-      from: process.env.SMTP_FROM || 'GameVault <no-reply@gamevault.local>',
-      to,
-      subject,
-      text,
-      html,
-    });
+    try {
+      await transporter.sendMail({
+        from: process.env.SMTP_FROM || 'GameVault <no-reply@gamevault.local>',
+        to,
+        subject,
+        text,
+        html,
+      });
+    } catch (err) {
+      console.error('[GameVault SMTP Error]', err?.message || err);
+      if (
+        err?.code === 'EAUTH' ||
+        err?.responseCode === 535 ||
+        /535|Invalid login|BadCredentials/i.test(String(err?.message || ''))
+      ) {
+        const friendly = new Error(
+          'Email authentication failed. Verify SMTP_USER and use a 16-character Gmail App Password in backend/.env.'
+        );
+        friendly.statusCode = 502;
+        throw friendly;
+      }
+      const friendly = new Error(
+        'Unable to send email right now. Check your SMTP settings and try again.'
+      );
+      friendly.statusCode = 502;
+      throw friendly;
+    }
 
     return { delivery: 'smtp' };
   }

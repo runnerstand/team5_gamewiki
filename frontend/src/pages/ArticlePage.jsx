@@ -32,7 +32,7 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
   const isSourceView = searchParams.get('view') === 'source';
   const navigate = useNavigate();
   const { user, authLoading } = useAuth();
-  const { t } = usePreferences();
+  const { language, setLanguage, t } = usePreferences();
   const [game, setGame] = useState(null);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState('');
@@ -41,6 +41,10 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
   const [bookmarked, setBookmarked] = useState(false);
   const [bookmarkBusy, setBookmarkBusy] = useState(false);
   const [copiedSource, setCopiedSource] = useState(false);
+  const [translating, setTranslating] = useState(false);
+  const [translationError, setTranslationError] = useState('');
+  const [justTranslated, setJustTranslated] = useState(false);
+  const [translationRetryKey, setTranslationRetryKey] = useState(0);
   const copyTimerRef = useRef(null);
 
   useEffect(() => {
@@ -70,16 +74,39 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
   }, [authLoading, user]);
 
   useEffect(() => {
+    setTranslating(false);
+    setTranslationError('');
+    setJustTranslated(false);
+    setTranslationRetryKey(0);
+  }, [slug]);
+
+  const cachedVi =
+    game?.translations?.vi &&
+    game.translations.vi.content &&
+    game.translations.vi.sourceVersion === (game.version || 1)
+      ? game.translations.vi
+      : null;
+
+  const showVi = language === 'vi' && Boolean(cachedVi) && !isSourceView;
+  const displayTitle = showVi ? cachedVi.title || game.title : game?.title || '';
+  const displaySubtitle = showVi ? cachedVi.subtitle || game.subtitle : game?.subtitle || '';
+  const displaySummary = showVi ? cachedVi.summary || game.summary : game?.summary || '';
+  const displayContent = showVi ? cachedVi.content : game?.content || '';
+  const displayCoverCaption = showVi
+    ? cachedVi.coverCaption || game.coverCaption
+    : game?.coverCaption || '';
+
+  useEffect(() => {
     if (!loading) {
       if (!game) {
         document.title = `${t('articleNotFound')} - GameVault`;
       } else if (isSourceView) {
         document.title = `${t('viewSourceTab')}: ${game.title} - GameVault`;
       } else {
-        document.title = `${game.title} - GameVault`;
+        document.title = `${displayTitle || game.title} - GameVault`;
       }
     }
-  }, [loading, game, isSourceView, t]);
+  }, [loading, game, isSourceView, displayTitle, t]);
 
   useEffect(() => {
     let active = true;
@@ -109,10 +136,69 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
     };
   }, [slug]);
 
+  useEffect(() => {
+    if (language !== 'vi' || !game?._id || !game?.slug || cachedVi || isSourceView) {
+      setTranslating(false);
+      if (language !== 'vi') {
+        setTranslationError('');
+        setJustTranslated(false);
+      }
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    let active = true;
+    setTranslating(true);
+    setTranslationError('');
+
+    apiFetch(`/games/${encodeURIComponent(game.slug)}/translate`, {
+      method: 'POST',
+      body: JSON.stringify({ lang: 'vi' }),
+      signal: controller.signal,
+    })
+      .then((res) => {
+        if (!active) return;
+        if (res?.translation) {
+          setGame((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  translations: {
+                    ...(prev.translations || {}),
+                    vi: res.translation,
+                  },
+                }
+              : prev
+          );
+          setJustTranslated(!res.cached);
+          setTranslationError('');
+        }
+      })
+      .catch((err) => {
+        if (!active || err?.name === 'AbortError') return;
+        setTranslationError(err?.message || 'Translation request failed.');
+      })
+      .finally(() => {
+        if (active) {
+          setTranslating(false);
+        }
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [language, game?._id, game?.slug, game?.version, cachedVi, isSourceView, translationRetryKey]);
+
   const tocHeadings = useMemo(
-    () => extractArticleHeadings(game?.content || ''),
-    [game?.content]
+    () => extractArticleHeadings(displayContent),
+    [displayContent]
   );
+
+  function handleRetryTranslation() {
+    setTranslationError('');
+    setTranslationRetryKey((prev) => prev + 1);
+  }
 
   async function handleBookmarkToggle() {
     if (!game) return;
@@ -229,7 +315,7 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
     );
   }
 
-  const headings = splitMarkdownSections(game.content).filter((section) => section.heading !== null);
+  const headings = splitMarkdownSections(displayContent).filter((section) => section.heading !== null);
   const platforms = Array.isArray(game.platforms) ? game.platforms.filter(Boolean) : [];
   const editPolicyMeta = EDIT_POLICY_META[game.editPolicy] || null;
   const creditLinkRow = (key, label, value) => ({
@@ -279,6 +365,20 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
   const sourceCharCount = rawContent.length;
   const isProtectedPolicy =
     game.editPolicy === 'admin_locked' || game.editPolicy === 'team_only';
+  const canEdit =
+    typeof game.canEdit === 'boolean'
+      ? game.canEdit
+      : Boolean(
+          user &&
+            user.isVerified &&
+            (user.role === 'admin' || game.editPolicy === 'open')
+        );
+  const protectionHint =
+    game.editPolicy === 'admin_locked'
+      ? t('adminLockedHint')
+      : game.editPolicy === 'team_only'
+        ? t('semiProtectedHint')
+        : '';
   const sourceMetadataRows = [
     { label: 'Title', value: game.title || '-' },
     { label: 'Subtitle', value: game.subtitle || '-' },
@@ -345,7 +445,13 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
       <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
           <div className="mw-tabs-group">
-            <span className="mw-tab active">{t('articleTab')}</span>
+            {isSourceView ? (
+              <Link to={`/games/${game.slug}`} className="mw-tab-link">
+                {t('articleTab')}
+              </Link>
+            ) : (
+              <span className="mw-tab active">{t('articleTab')}</span>
+            )}
             <Link to={`/games/${game.slug}/talk`} className="mw-tab-link">
               {t('talkTab')}
             </Link>
@@ -358,23 +464,81 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
             ) : (
               <span className="mw-tab active">{t('readTab')}</span>
             )}
-            {user && (
-              <Link to={`/games/${game.slug}/edit`} className="mw-tab-link">
-                {t('editTab')}
-              </Link>
-            )}
-            {isSourceView ? (
-              <span className="mw-tab active">{t('viewSourceTab')}</span>
+            {canEdit ? (
+              <>
+                <Link to={`/games/${game.slug}/edit`} className="mw-tab-link">
+                  {t('editTab')}
+                </Link>
+                {isSourceView && <span className="mw-tab active">{t('viewSourceTab')}</span>}
+              </>
+            ) : isSourceView ? (
+              <span
+                className={isProtectedPolicy ? 'mw-tab active mw-tab-protected' : 'mw-tab active'}
+                title={protectionHint || undefined}
+              >
+                {isProtectedPolicy && (
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                    className="mw-lock-icon"
+                  >
+                    <rect
+                      x="3"
+                      y="7"
+                      width="10"
+                      height="7"
+                      rx="1.2"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                    />
+                    <path
+                      d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                    />
+                  </svg>
+                )}
+                <span>{t('viewSourceTab')}</span>
+              </span>
             ) : (
-              <Link to={`/games/${game.slug}?view=source`} className="mw-tab-link">
-                {t('viewSourceTab')}
+              <Link
+                to={`/games/${game.slug}?view=source`}
+                className={isProtectedPolicy ? 'mw-tab-link mw-tab-protected' : 'mw-tab-link'}
+                title={protectionHint || undefined}
+              >
+                {isProtectedPolicy && (
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                    className="mw-lock-icon"
+                  >
+                    <rect
+                      x="3"
+                      y="7"
+                      width="10"
+                      height="7"
+                      rx="1.2"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                    />
+                    <path
+                      d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                    />
+                  </svg>
+                )}
+                <span>{t('viewSourceTab')}</span>
               </Link>
             )}
             <Link to={`/games/${game.slug}/history`} className="mw-tab-link">
               {t('viewHistory')}
-            </Link>
-            <Link to="/" className="mw-tab-link">
-              {t('allArticlesTab')}
             </Link>
             <button
               type="button"
@@ -390,6 +554,9 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
               <span aria-hidden="true">{bookmarked ? '\u2605' : '\u2606'}</span>
               <span>{bookmarked ? t('bookmarkedAction') : t('bookmarkAction')}</span>
             </button>
+            <Link to="/" className="mw-tab-link">
+              {t('allArticlesTab')}
+            </Link>
             {user?.role === 'admin' && (
               <button type="button" className="mw-button" onClick={handleArchiveToggle}>
                 {game.archived ? t('restore') : t('archive')}
@@ -399,14 +566,42 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
         </div>
 
         <div className="mw-article-title-row">
-          {(game.hasSpoilers || hasSpoilerSection(game.content)) && (
-            <span className="mw-warning-tag">{t('spoilerWarning')}</span>
-          )}
-          <h1 className="mw-article-title">{game.title}</h1>
+          <div className="mw-article-title-main">
+            {(game.hasSpoilers || hasSpoilerSection(game.content)) && (
+              <span className="mw-warning-tag">{t('spoilerWarning')}</span>
+            )}
+            <h1 className="mw-article-title">{displayTitle}</h1>
+          </div>
+          <div
+            className="mw-article-lang-switch"
+            role="group"
+            aria-label={t('articleLanguageLabel')}
+          >
+            <button
+              type="button"
+              className={
+                language === 'en' ? 'mw-article-lang-btn active' : 'mw-article-lang-btn'
+              }
+              aria-pressed={language === 'en'}
+              onClick={() => setLanguage('en')}
+            >
+              English
+            </button>
+            <button
+              type="button"
+              className={
+                language === 'vi' ? 'mw-article-lang-btn active' : 'mw-article-lang-btn'
+              }
+              aria-pressed={language === 'vi'}
+              onClick={() => setLanguage('vi')}
+            >
+              Tiếng Việt
+            </button>
+          </div>
         </div>
         <p className="mw-tagline-sub">
           From GameVault, the free video game encyclopedia
-          {game.subtitle ? ` · ${game.subtitle}` : ''}
+          {displaySubtitle ? ` · ${displaySubtitle}` : ''}
           {` · ${t('versionLabel', { version: game.version || 1 })}`}
           {game.author?.username && (
             <>
@@ -428,6 +623,51 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
             </>
           )}
         </p>
+
+        {!isSourceView && language === 'vi' && translating && (
+          <div className="mw-message-box mw-notice-box mw-translation-banner" role="status">
+            <span>{t('translatingArticle')}</span>
+          </div>
+        )}
+
+        {showVi && !translating && (
+          <div className="mw-message-box mw-notice-box mw-translation-banner" role="status">
+            <span>
+              {justTranslated
+                ? t('translatedFreshNotice')
+                : t('translatedCachedNotice', { version: game.version || 1 })}
+            </span>
+            <button
+              type="button"
+              className="mw-button"
+              onClick={() => setLanguage('en')}
+            >
+              {t('viewOriginalEnglish')}
+            </button>
+          </div>
+        )}
+
+        {!isSourceView && language === 'vi' && translationError && !cachedVi && !translating && (
+          <div className="mw-message-box mw-warning-box mw-translation-banner" role="alert">
+            <span>{t('translationFallbackNotice', { reason: translationError })}</span>
+            <div className="mw-translation-banner-actions">
+              <button
+                type="button"
+                className="mw-button"
+                onClick={handleRetryTranslation}
+              >
+                {t('retryTranslation')}
+              </button>
+              <button
+                type="button"
+                className="mw-button"
+                onClick={() => setLanguage('en')}
+              >
+                {t('viewOriginalEnglish')}
+              </button>
+            </div>
+          </div>
+        )}
 
         {user?.role === 'admin' && game.pendingCount > 0 && (
           <div className="mw-message-box mw-notice-box">
@@ -463,7 +703,7 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
               ) : (
                 <>
                   {t('viewSourceNotice')}
-                  {user && (
+                  {canEdit && (
                     <>
                       {' '}
                       <Link to={`/games/${game.slug}/edit`}>{t('editTab')}</Link>
@@ -515,22 +755,22 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
           </section>
         ) : (
           <div className="mw-article-body">
-            <aside className="wiki-infobox" aria-label={`${game.title} infobox`}>
-              <div className="wiki-infobox-title">{game.title}</div>
+            <aside className="wiki-infobox" aria-label={`${displayTitle} infobox`}>
+              <div className="wiki-infobox-title">{displayTitle}</div>
               {resolvedCoverImage && !coverFailed ? (
                 <figure className="wiki-infobox-figure">
                   <img
                     src={resolvedCoverImage}
-                    alt={game.coverCaption || game.title}
+                    alt={displayCoverCaption || displayTitle}
                     onError={() => setCoverFailed(true)}
                   />
-                  {game.coverCaption && <figcaption>{game.coverCaption}</figcaption>}
+                  {displayCoverCaption && <figcaption>{displayCoverCaption}</figcaption>}
                 </figure>
               ) : (
                 <div className="wiki-infobox-plate">
                   <div className="wiki-plate-inner">
                     <span className="wiki-plate-label">GameVault Archival Record</span>
-                    <strong className="wiki-plate-name">{game.title}</strong>
+                    <strong className="wiki-plate-name">{displayTitle}</strong>
                     <span className="wiki-plate-sub">
                       {game.developer} ({game.releaseYear})
                     </span>
@@ -549,7 +789,7 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
               </table>
             </aside>
 
-            <LeadParagraph game={game} />
+            <LeadParagraph game={{ ...game, title: displayTitle, summary: displaySummary }} />
 
             {headings.length > 0 && (
               <nav className="wiki-toc" aria-label={t('contents')}>
@@ -568,8 +808,8 @@ export default function ArticlePage({ games, genres, onArticlesChanged }) {
 
             <div className="mw-article-section">
               <WikiMarkdown
-                key={game.slug}
-                content={game.content}
+                key={`${game.slug}-${showVi ? 'vi' : 'en'}`}
+                content={displayContent}
                 games={games}
                 user={user}
                 warningLabel={t('spoilerWarning')}

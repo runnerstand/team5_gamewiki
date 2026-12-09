@@ -387,10 +387,18 @@ async function callGeminiClosedBook(question, topGames, matchingGenres, allGenre
     return null;
   }
 
-  const model = (process.env.GEMINI_MODEL || 'gemini-2.0-flash').trim() || 'gemini-2.0-flash';
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const configuredModel =
+    (process.env.GEMINI_MODEL || 'gemini-flash-lite-latest').trim() || 'gemini-flash-lite-latest';
+  const candidateModels = Array.from(
+    new Set(
+      [
+        configuredModel,
+        'gemini-flash-lite-latest',
+        'gemini-flash-latest',
+        'gemini-3.5-flash-lite',
+      ].filter(Boolean)
+    )
+  );
 
   const contextPayload = {
     matchedGames: topGames.map(({ game }) => ({
@@ -436,29 +444,40 @@ async function callGeminiClosedBook(question, topGames, matchingGenres, allGenre
     contextPayload
   )}`;
 
-  try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemInstruction }],
-        },
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: userPrompt }],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.2,
-          maxOutputTokens: 600,
-        },
-      }),
-      signal: AbortSignal.timeout(12000),
-    });
+  const requestBody = JSON.stringify({
+    systemInstruction: {
+      parts: [{ text: systemInstruction }],
+    },
+    contents: [
+      {
+        role: 'user',
+        parts: [{ text: userPrompt }],
+      },
+    ],
+    generationConfig: {
+      temperature: 0.2,
+      maxOutputTokens: 600,
+    },
+  });
 
-    if (!response.ok) {
+  try {
+    let response = null;
+    for (const candidateModel of candidateModels) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        candidateModel
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: requestBody,
+        signal: AbortSignal.timeout(15000),
+      });
+      if (response.status !== 404) {
+        break;
+      }
+    }
+
+    if (!response || !response.ok) {
       return null;
     }
 

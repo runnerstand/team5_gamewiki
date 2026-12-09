@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import DiffViewer from '../components/DiffViewer.jsx';
 import WikiSidebar from '../components/WikiSidebar.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { usePreferences } from '../context/PreferencesContext.jsx';
 import { apiFetch } from '../lib/api.js';
 
 const STATUS_BADGE_CLASS = {
@@ -28,6 +29,7 @@ function formatTimestamp(iso) {
 export default function ArticleHistoryPage({ games, genres, onArticlesChanged }) {
   const { slug } = useParams();
   const { user } = useAuth();
+  const { t } = usePreferences();
   const activeSlugRef = useRef(slug);
   activeSlugRef.current = slug;
 
@@ -126,26 +128,88 @@ export default function ArticleHistoryPage({ games, genres, onArticlesChanged })
     game &&
     (user.role === 'admin' || game.author?._id === user._id || game.author === user._id);
 
+  const canEdit =
+    typeof game?.canEdit === 'boolean'
+      ? game.canEdit
+      : Boolean(
+          user &&
+            user.isVerified &&
+            (user.role === 'admin' || game?.editPolicy === 'open')
+        );
+  const isProtectedPolicy =
+    game?.editPolicy === 'admin_locked' || game?.editPolicy === 'team_only';
+  const protectionHint =
+    game?.editPolicy === 'admin_locked'
+      ? t('adminLockedHint')
+      : game?.editPolicy === 'team_only'
+        ? t('semiProtectedHint')
+        : '';
+
   const currentRevId = game?.currentRevision?._id || game?.currentRevision;
 
   return (
     <div className="mw-frame">
-      <WikiSidebar games={games} genres={genres} activeGenre={game?.genre?.name || 'all'} />
+      <WikiSidebar
+        games={games}
+        genres={genres}
+        activeGenre={game?.genre?.name || 'all'}
+        articleSlug={slug}
+      />
       <main id="main-content" className="mw-sheet">
         <div className="mw-tabs">
-          <span className="mw-tab active">Article</span>
           <div className="mw-tabs-group">
             <Link to={`/games/${slug}`} className="mw-tab-link">
-              Read
+              {t('articleTab')}
             </Link>
-            {user && (
+            <Link to={`/games/${slug}/talk`} className="mw-tab-link">
+              {t('talkTab')}
+            </Link>
+          </div>
+          <div className="mw-tabs-group">
+            <Link to={`/games/${slug}`} className="mw-tab-link">
+              {t('readTab')}
+            </Link>
+            {canEdit ? (
               <Link to={`/games/${slug}/edit`} className="mw-tab-link">
-                Edit
+                {t('editTab')}
+              </Link>
+            ) : (
+              <Link
+                to={`/games/${slug}?view=source`}
+                className={isProtectedPolicy ? 'mw-tab-link mw-tab-protected' : 'mw-tab-link'}
+                title={protectionHint || undefined}
+              >
+                {isProtectedPolicy && (
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                    className="mw-lock-icon"
+                  >
+                    <rect
+                      x="3"
+                      y="7"
+                      width="10"
+                      height="7"
+                      rx="1.2"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                    />
+                    <path
+                      d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                    />
+                  </svg>
+                )}
+                <span>{t('viewSourceTab')}</span>
               </Link>
             )}
-            <span className="mw-tab active">View history</span>
+            <span className="mw-tab active">{t('viewHistory')}</span>
             <Link to="/" className="mw-tab-link">
-              All articles
+              {t('allArticlesTab')}
             </Link>
           </div>
         </div>

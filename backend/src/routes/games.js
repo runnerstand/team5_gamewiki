@@ -99,6 +99,32 @@ function isTeamMember(team, userId) {
   );
 }
 
+function computeCanEdit(game, user) {
+  if (!user || !user.isVerified) {
+    return false;
+  }
+  if (user.role === 'admin') {
+    return true;
+  }
+  if (game.editPolicy === 'admin_locked') {
+    return false;
+  }
+  if (game.editPolicy === 'team_only') {
+    if (!game.editorialTeam) {
+      return false;
+    }
+    const userId = String(user._id);
+    if (String(game.editorialTeam.lead || '') === userId) {
+      return true;
+    }
+    return (
+      Array.isArray(game.editorialTeam.members) &&
+      game.editorialTeam.members.some((m) => String(m) === userId)
+    );
+  }
+  return true;
+}
+
 function buildSnapshotPayload(bodyData) {
   return {
     title: bodyData.title,
@@ -184,12 +210,14 @@ router.get('/:slug', optionalAuth, async (req, res, next) => {
     const game = await Game.findOne({ slug: req.params.slug })
       .populate('genre', 'name slug')
       .populate('author', 'username role')
-      .populate('editorialTeam', 'name slug')
+      .populate('editorialTeam', 'name slug lead members')
       .populate('currentRevision');
 
     if (isHiddenFromUser(game, req.user)) {
       return res.status(404).json({ status: 'error', message: 'Article not found' });
     }
+
+    const canEdit = computeCanEdit(game, req.user);
 
     const [backlinks, pendingTeamCount, pendingAdminCount, approvedRevisions] = await Promise.all([
       Game.find({
@@ -242,14 +270,177 @@ router.get('/:slug', optionalAuth, async (req, res, next) => {
         req.user.bookmarks.some((id) => id.toString() === game._id.toString())
     );
 
+    const gameObj = game.toObject();
+    if (gameObj.editorialTeam) {
+      gameObj.editorialTeam = {
+        _id: gameObj.editorialTeam._id,
+        name: gameObj.editorialTeam.name,
+        slug: gameObj.editorialTeam.slug,
+      };
+    }
+
     res.json({
-      ...game.toObject(),
+      ...gameObj,
+      canEdit,
       backlinks,
       pendingCount,
       pendingTeamCount,
       pendingAdminCount,
       contributors: Array.from(contributorMap.values()),
       bookmarked,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/:slug/translate', optionalAuth, async (req, res, next) => {
+  try {
+    const lang = String(req.body?.lang || req.query?.lang || 'vi').trim().toLowerCase();
+    if (lang !== 'vi') {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Unsupported target language. Supported: vi.',
+      });
+    }
+
+    const game = await Game.findOne({ slug: req.params.slug });
+    if (isHiddenFromUser(game, req.user)) {
+      return res.status(404).json({ status: 'error', message: 'Article not found' });
+    }
+
+    const existing = game.translations?.vi;
+    if (existing && existing.content && existing.sourceVersion === game.version) {
+      return res.status(200).json({
+        lang: 'vi',
+        cached: true,
+        translation: existing,
+      });
+    }
+
+    const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
+    const configuredModel = String(process.env.GEMINI_MODEL || 'gemini-flash-lite-latest').trim();
+    if (!apiKey) {
+      return res.status(503).json({
+        status: 'error',
+        message: 'AI translation is unavailable because GEMINI_API_KEY is not configured on the server.',
+      });
+    }
+
+    const candidateModels = Array.from(
+      new Set(
+        [
+          configuredModel,
+          'gemini-flash-lite-latest',
+          'gemini-flash-latest',
+          'gemini-3.5-flash-lite',
+        ].filter(Boolean)
+      )
+    );
+
+    const systemPrompt = [
+      'Translate the provided JSON fields (title, subtitle, summary, coverCaption, content) of a video game encyclopedia article into clear, neutral, natural encyclopedic Vietnamese.',
+      'Strict rules:',
+      '1. Keep official video game titles, studio names, and proper nouns accurate. You may keep the original English game title or add a natural Vietnamese subtitle.',
+      '2. Preserve all Markdown headings (##, ###), lists, bold/italic markers, and inline image syntax ![caption](url). Translate only the caption text and NEVER alter URLs.',
+      '3. Preserve [[Target]] and [[Target|Label]] wikilink targets: keep exact [[Target]] or use [[Target|Vietnamese label]] so internal links never break.',
+      '4. Output ONLY a valid JSON object with exact keys title, subtitle, summary, coverCaption, content (all strings).',
+    ].join('\n');
+
+    const sourcePayload = {
+      title: game.title || '',
+      subtitle: game.subtitle || '',
+      summary: game.summary || '',
+      coverCaption: game.coverCaption || '',
+      content: game.content || '',
+    };
+
+    const requestBody = JSON.stringify({
+      systemInstruction: {
+        parts: [{ text: systemPrompt }],
+      },
+      contents: [
+        {
+          role: 'user',
+          parts: [{ text: JSON.stringify(sourcePayload) }],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.2,
+        responseMimeType: 'application/json',
+      },
+    });
+
+    let parsed;
+    try {
+      let response = null;
+      for (const candidateModel of candidateModels) {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          candidateModel
+        )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: requestBody,
+          signal: AbortSignal.timeout(45000),
+        });
+        if (response.status !== 404) {
+          break;
+        }
+        console.warn(`[GameVault Translate] Model ${candidateModel} returned 404, trying fallback`);
+      }
+
+      if (!response || !response.ok) {
+        console.warn(`[GameVault Translate] Gemini HTTP ${response?.status || 'none'} for ${game.slug}`);
+        return res.status(502).json({
+          status: 'error',
+          message: 'AI translation request failed. Please try again shortly.',
+        });
+      }
+
+      const data = await response.json();
+      const rawText = (data?.candidates?.[0]?.content?.parts || [])
+        .map((part) => (typeof part?.text === 'string' ? part.text : ''))
+        .join('')
+        .trim();
+
+      const cleaned = rawText
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+
+      parsed = JSON.parse(cleaned);
+      if (!parsed || typeof parsed.content !== 'string' || parsed.content.trim().length === 0) {
+        console.warn(`[GameVault Translate] Invalid Gemini translation payload for ${game.slug}`);
+        return res.status(502).json({
+          status: 'error',
+          message: 'AI translation request failed. Please try again shortly.',
+        });
+      }
+    } catch (err) {
+      console.warn(`[GameVault Translate] Request error for ${game.slug}:`, err?.message || err);
+      return res.status(502).json({
+        status: 'error',
+        message: 'AI translation request failed. Please try again shortly.',
+      });
+    }
+
+    const entry = {
+      title: String(parsed.title || game.title).trim(),
+      subtitle: String(parsed.subtitle ?? game.subtitle ?? '').trim(),
+      summary: String(parsed.summary || game.summary).trim(),
+      coverCaption: String(parsed.coverCaption ?? game.coverCaption ?? '').trim(),
+      content: parsed.content.trim(),
+      sourceVersion: game.version,
+      translatedAt: new Date(),
+    };
+
+    await Game.updateOne({ _id: game._id }, { $set: { 'translations.vi': entry } });
+
+    return res.status(200).json({
+      lang: 'vi',
+      cached: false,
+      translation: entry,
     });
   } catch (error) {
     next(error);

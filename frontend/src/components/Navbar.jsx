@@ -14,6 +14,7 @@ export default function Navbar({ games = [] }) {
     setReadingWidth,
     sidebarOpen,
     toggleSidebar,
+    openAiDrawer,
     t,
   } = usePreferences();
   const navigate = useNavigate();
@@ -465,6 +466,38 @@ export default function Navbar({ games = [] }) {
                 )}
               </div>
             )}
+
+            <button
+              type="button"
+              className="mw-button mw-nav-menu-trigger mw-nav-ai-btn"
+              onClick={() => {
+                closeNavMenu();
+                openAiDrawer();
+              }}
+              aria-label={t('askGameVault')}
+              aria-haspopup="dialog"
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 20 20"
+                fill="none"
+                aria-hidden="true"
+                className="mw-nav-ai-icon"
+              >
+                <path
+                  d="M8.5 2.5L10.1 6.9L14.5 8.5L10.1 10.1L8.5 14.5L6.9 10.1L2.5 8.5L6.9 6.9L8.5 2.5Z"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M15.2 12.2L16 14.4L18.2 15.2L16 16L15.2 18.2L14.4 16L12.2 15.2L14.4 14.4L15.2 12.2Z"
+                  fill="currentColor"
+                />
+              </svg>
+              <span>{t('askGameVault')}</span>
+            </button>
 
             <div
               className="mw-nav-menu mw-appearance-wrap"

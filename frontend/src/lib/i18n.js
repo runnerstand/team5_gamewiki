@@ -225,6 +225,17 @@ export const TRANSLATIONS = {
     notifyOnReplyLabel: 'Notify me by email when someone replies',
     guestSessionExpired: 'Your guest verification session expired. Please verify your email again.',
     guestUseDifferentEmail: 'Change email',
+    articleLanguageLabel: 'Article language',
+    translatingArticle: 'Translating article to Vietnamese with AI and saving to database...',
+    translatedCachedNotice:
+      'Viewing cached Vietnamese translation (AI-assisted, synced with v{version}).',
+    translatedFreshNotice:
+      'Translated to Vietnamese with AI and saved to database for future readers.',
+    translationFallbackNotice: 'Showing original English article: {reason}',
+    retryTranslation: 'Retry translation',
+    viewOriginalEnglish: 'View English',
+    semiProtectedHint: 'Semi-protected (Team Only)',
+    adminLockedHint: 'Protected (Admin Locked)',
   },
   vi: {
     skipToContent: 'Chuyển đến nội dung',
@@ -452,6 +463,17 @@ export const TRANSLATIONS = {
     notifyOnReplyLabel: 'Thông báo qua email khi có người trả lời',
     guestSessionExpired: 'Phiên xác minh khách đã hết hạn. Vui lòng xác minh lại email.',
     guestUseDifferentEmail: 'Đổi email',
+    articleLanguageLabel: 'Ngôn ngữ bài viết',
+    translatingArticle: 'Đang dịch bài viết sang Tiếng Việt bằng AI và lưu vào cơ sở dữ liệu...',
+    translatedCachedNotice:
+      'Đang xem bản dịch Tiếng Việt đã lưu (hỗ trợ AI, đồng bộ phiên bản v{version}).',
+    translatedFreshNotice:
+      'Đã dịch sang Tiếng Việt bằng AI và lưu vào cơ sở dữ liệu cho các lần xem sau.',
+    translationFallbackNotice: 'Đang hiển thị bản gốc tiếng Anh: {reason}',
+    retryTranslation: 'Thử dịch lại',
+    viewOriginalEnglish: 'Xem tiếng Anh',
+    semiProtectedHint: 'Bán khóa (Chỉ nhóm biên tập)',
+    adminLockedHint: 'Đã khóa (Chỉ quản trị viên)',
   },
 };
 
