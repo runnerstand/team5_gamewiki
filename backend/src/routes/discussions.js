@@ -10,7 +10,11 @@ import Team from '../models/Team.js';
 import User from '../models/User.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
 import { handleValidation } from '../middleware/validate.js';
-import { sendGuestTalkOtp, sendReplyNotificationEmail } from '../utils/mailer.js';
+import {
+  isOtpPreviewAllowed,
+  sendGuestTalkOtp,
+  sendReplyNotificationEmail,
+} from '../utils/mailer.js';
 
 const router = express.Router();
 
@@ -195,7 +199,7 @@ router.post(
       res.status(200).json({
         status: 'ok',
         message: 'Verification code sent',
-        ...(process.env.NODE_ENV !== 'production' && mail.delivery === 'console' && mail.previewCode
+        ...(isOtpPreviewAllowed() && mail.delivery === 'console' && mail.previewCode
           ? { devPreviewCode: mail.previewCode }
           : {}),
       });

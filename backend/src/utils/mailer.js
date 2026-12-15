@@ -9,7 +9,83 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+export function isOtpPreviewAllowed() {
+  return (
+    process.env.NODE_ENV !== 'production' ||
+    String(process.env.ALLOW_OTP_PREVIEW || '').trim().toLowerCase() === 'true'
+  );
+}
+
+function parseSender() {
+  const senderName = String(process.env.BREVO_SENDER_NAME || '').trim() || 'GameVault';
+  const explicitEmail = String(process.env.BREVO_SENDER_EMAIL || '').trim();
+  if (explicitEmail) {
+    return { senderName, senderEmail: explicitEmail };
+  }
+
+  const smtpFrom = String(process.env.SMTP_FROM || '').trim();
+  const bracketMatch = smtpFrom.match(/<([^>]+)>/);
+  if (bracketMatch && bracketMatch[1].trim()) {
+    return { senderName, senderEmail: bracketMatch[1].trim() };
+  }
+  if (smtpFrom && smtpFrom.includes('@') && !/\s/.test(smtpFrom)) {
+    return { senderName, senderEmail: smtpFrom };
+  }
+
+  const smtpUser = String(process.env.SMTP_USER || '').trim();
+  return { senderName, senderEmail: smtpUser };
+}
+
 async function sendMail({ to, subject, text, html, consoleLabel }) {
+  const brevoKey = String(process.env.BREVO_API_KEY || '').trim();
+
+  if (brevoKey) {
+    const { senderName, senderEmail } = parseSender();
+    if (!senderEmail) {
+      const err = new Error('BREVO_SENDER_EMAIL is not configured.');
+      err.statusCode = 502;
+      throw err;
+    }
+
+    let res;
+    try {
+      res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          accept: 'application/json',
+          'content-type': 'application/json',
+          'api-key': brevoKey,
+        },
+        body: JSON.stringify({
+          sender: { name: senderName, email: senderEmail },
+          to: [{ email: to }],
+          subject,
+          htmlContent: html,
+          textContent: text,
+        }),
+      });
+    } catch (err) {
+      console.error('[GameVault Brevo Error]', err?.message || err);
+      const friendly = new Error(
+        'Unable to send email right now. Check your email API settings and try again.'
+      );
+      friendly.statusCode = 502;
+      throw friendly;
+    }
+
+    if (!res.ok) {
+      const errorBody = await res.text().catch(() => '');
+      console.error('[GameVault Brevo Error]', res.status, errorBody);
+      const friendly = new Error(
+        'Unable to send email right now. Check your email API settings and try again.'
+      );
+      friendly.statusCode = 502;
+      throw friendly;
+    }
+
+    return { delivery: 'brevo' };
+  }
+
   const host = String(process.env.SMTP_HOST || '').trim();
   const user = String(process.env.SMTP_USER || '').trim();
   const pass = String(process.env.SMTP_PASS || '');

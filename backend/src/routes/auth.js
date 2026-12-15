@@ -5,7 +5,7 @@ import { body } from 'express-validator';
 import User from '../models/User.js';
 import { requireAuth, sanitizeUser, signToken } from '../middleware/auth.js';
 import { handleValidation } from '../middleware/validate.js';
-import { sendVerificationCode } from '../utils/mailer.js';
+import { isOtpPreviewAllowed, sendVerificationCode } from '../utils/mailer.js';
 
 const router = express.Router();
 
@@ -35,7 +35,7 @@ function escapeRegex(value) {
 }
 
 function getPreviewField(mail) {
-  return process.env.NODE_ENV !== 'production' && mail.previewCode
+  return isOtpPreviewAllowed() && mail.delivery === 'console' && mail.previewCode
     ? { devPreviewCode: mail.previewCode }
     : {};
 }

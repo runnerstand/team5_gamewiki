@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: gamevault-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ALLOW_OTP_PREVIEW
+        value: "true"
+      - key: JWT_EXPIRES_IN
+        value: 1d
+      - key: GEMINI_MODEL
+        value: gemini-flash-lite-latest
+      - key: BREVO_SENDER_NAME
+        value: GameVault
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        sync: false

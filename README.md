@@ -179,6 +179,24 @@ cd frontend
 npm run build
 ```
 
+### 4. Deploy to Render (Backend) & Vercel (Frontend)
+
+1. **MongoDB Atlas Network Access:** Ensure `0.0.0.0/0` is allowed in Atlas **Network Access** so Render's dynamic outbound IPs can connect, and run `npm run seed` against your `MONGODB_URI` if starting from an empty database.
+2. **Backend on Render:** Create a **Web Service** connected to this repository (or use [render.yaml](render.yaml) as a Blueprint):
+   - **Root Directory:** `backend`
+   - **Build Command:** `npm install`
+   - **Start Command:** `npm start`
+   - **Health Check Path:** `/api/health`
+   - **Environment Variables:** `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN=1d`, `CORS_ORIGIN=https://<your-vercel-domain>.vercel.app,http://localhost:5173`, `ALLOW_OTP_PREVIEW=true`, plus optional `GEMINI_API_KEY` / `BREVO_API_KEY` + `BREVO_SENDER_EMAIL` (Render Free blocks outbound SMTP ports 25/465/587, so leave `SMTP_*` empty on Render Free and use `BREVO_API_KEY` over HTTPS or `ALLOW_OTP_PREVIEW=true` for on-screen OTP demo verification).
+3. **Frontend on Vercel:** Import the same repository in **Vercel** ([frontend/vercel.json](frontend/vercel.json) provides the SPA rewrite rule for client-side routes):
+   - **Root Directory:** `frontend`
+   - **Framework Preset:** `Vite`
+   - **Build Command:** `npm run build`
+   - **Output Directory:** `dist`
+   - **Environment Variable:** `VITE_API_URL=https://<your-render-service>.onrender.com/api`
+
+> **Free-tier notes:** Render Free services sleep after 15 minutes of inactivity (first request takes ~30–60s to wake), and newly uploaded local images in `backend/uploads/` are ephemeral across container restarts (seeded external cover URLs remain persistent).
+
 ## Seeded demo accounts
 
 Running `npm run seed` populates 2 editorial teams, 9 genres, 18 games, 19 approved revisions, 2 pending revisions (1 `pending_team` on Hades and 1 `pending_admin` on Celeste), 5 news items, 5 discussions (1 Community Portal, 2 Article Talk, 2 Team Talk), and 3 demo accounts:

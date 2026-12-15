@@ -16,7 +16,29 @@ import uploadRoutes, { uploadsDir } from './routes/uploads.js';
 
 const app = express();
 
-app.use(cors());
+const allowedOrigins = String(process.env.CORS_ORIGIN || '')
+  .split(',')
+  .map((item) => item.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+app.use(
+  allowedOrigins.length > 0
+    ? cors({
+        origin(origin, callback) {
+          if (!origin) {
+            return callback(null, true);
+          }
+          const normalized = origin.trim().replace(/\/+$/, '');
+          if (allowedOrigins.includes(normalized)) {
+            return callback(null, true);
+          }
+          const err = new Error('Not allowed by CORS');
+          err.statusCode = 403;
+          return callback(err);
+        },
+      })
+    : cors()
+);
 app.use(express.json());
 app.use('/uploads', express.static(uploadsDir));
 
